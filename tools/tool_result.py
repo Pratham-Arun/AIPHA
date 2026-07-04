@@ -130,8 +130,10 @@ class ToolResult:
             parts.append(f"Confidence: {self.confidence}")
         if self.input_summary:
             parts.append(f"Input: {self.input_summary}")
+        # P6: use "Reason" instead of "Error" for skipped tools
         if self.error_reason:
-            parts.append(f"Error: {self.error_reason}")
+            label = "Reason" if self.status == "skipped" else "Error"
+            parts.append(f"{label}: {self.error_reason}")
         return " | ".join(parts)
 
     def to_dict(self) -> Dict[str, Any]:

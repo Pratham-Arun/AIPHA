@@ -100,7 +100,8 @@ class NutritionAgent:
             })
             return response + DISCLAIMER
         except Exception as e:
+            print(f"[NutritionAgent] Error: {e}")
             return (
                 "I'm sorry, I encountered an issue generating nutrition advice. "
-                f"Please try again. (Error: {e})"
+                "Please try again."
             )

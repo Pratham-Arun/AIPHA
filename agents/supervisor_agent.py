@@ -17,6 +17,7 @@ Agent types returned:
   "general_health" – greetings, general wellness, exercise, small-talk
 """
 
+import re
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
@@ -81,14 +82,23 @@ class SupervisorAgent:
         }
         self._nutrition_keywords = {
             "diet", "meal", "food", "eat", "nutrition", "vitamin", "mineral",
-            "calories", "protein", "carb", "fat", "weight", "obese", "vegetarian",
+            "calories", "calorie", "protein", "carb", "fat", "weight", "obese", "vegetarian",
             "vegan", "iron", "calcium", "supplement", "nutrient", "recipe",
+            "foods rich", "rich in", "sources of iron", "iron rich",
         }
         self._mental_keywords = {
             "stress", "anxiety", "anxious", "depressed", "depression", "sleep",
             "insomnia", "mental health", "mindfulness", "meditate", "meditation",
             "panic", "worry", "mood", "emotional", "therapy", "relax", "burnout",
             "sad", "happiness", "wellbeing",
+        }
+        # P4: document/guideline keywords → document_qa (check before drug/nutrition)
+        self._document_keywords = {
+            "who", "world health organization", "world health organisation",
+            "cdc", "nih", "fda", "guideline", "guidelines", "recommendation",
+            "recommendations", "policy", "protocol", "journal", "research",
+            "report", "study", "studies", "evidence", "statistic", "statistics",
+            "published", "according to", "based on",
         }
 
     def select_agent(self, query: str, intent: str) -> str:
@@ -115,6 +125,20 @@ class SupervisorAgent:
 
         # 3. Keyword fast-path on query text
         query_lower = query.lower()
+
+        # P4: document/guideline keywords take strict priority
+        # Use word-level matching for short org names to avoid false positives
+        _doc_exact = {"who", "cdc", "nih", "fda"}
+        _doc_partial = {
+            "world health organization", "world health organisation",
+            "guideline", "guidelines", "recommendation", "recommendations",
+            "policy", "protocol", "journal", "research paper", "research study",
+            "evidence", "statistics", "published", "according to", "based on",
+        }
+        words = set(re.sub(r"[^\w\s]", " ", query_lower).split())
+        if (words & _doc_exact) or any(kw in query_lower for kw in _doc_partial):
+            return "document_qa"
+
         if any(kw in query_lower for kw in self._drug_keywords):
             return "drug_info"
         if any(kw in query_lower for kw in self._nutrition_keywords):

@@ -65,7 +65,15 @@ def log_hybrid_search(result) -> None:
     Args:
         result: tools.knowledge_retrieval_tool.KnowledgeRetrievalResult
     """
-    logger.info(f"Hybrid Search  | {result.format_summary()}")
+    summary = result.format_summary()
+    # P11: add top/avg/lowest score details
+    if result.chunks:
+        scores  = [float(s) for _, s in result.chunks]
+        top_s   = min(scores)   # lower distance = better
+        low_s   = max(scores)
+        avg_s   = result.avg_similarity
+        summary += f" | TopScore={top_s:.4f} | AvgScore={avg_s:.4f} | LowestScore={low_s:.4f}"
+    logger.info(f"Hybrid Search  | {summary}")
 
 
 # ── Request lifecycle logging ─────────────────────────────────────────────────

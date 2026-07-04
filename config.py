@@ -7,6 +7,7 @@ env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+print(f"[CONFIG] ✓ Loaded GOOGLE_API_KEY ending with: ...{GOOGLE_API_KEY[-6:] if GOOGLE_API_KEY else 'NOT SET'}")
 
 # ── Paths ──
 PROJECT_ROOT = Path(__file__).resolve().parent

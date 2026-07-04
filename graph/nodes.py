@@ -145,6 +145,45 @@ class WorkflowNodes:
     def intent_detection_node(self, state: HealthAssistantState) -> Dict[str, Any]:
         t0 = time.time()
         try:
+            query = state["query"]
+
+            # P12: Fast-path greetings without LLM call
+            query_lower = query.lower().strip()
+            greeting_triggers = {"hello", "hi", "hey", "greetings", "good morning",
+                                 "good afternoon", "good evening", "howdy", "hiya"}
+            if query_lower in greeting_triggers or len(query_lower.split()) <= 2:
+                if any(g in query_lower for g in greeting_triggers):
+                    elapsed = time.time() - t0
+                    log_node_execution("intent_detection_node", elapsed, "Success", "Intent: Greeting (fast-path)")
+                    return {
+                        "intent":  "Greeting",
+                        "query":   query,  # no resolution needed
+                        "request_log": {"intent": "Greeting"},
+                    }
+
+            # P9: resolve pronouns/references using recent chat history before classification
+            history = self.memory.get_formatted_history(max_messages=4)
+            resolved_query = query
+            if history and history != "No previous conversation.":
+                pronoun_triggers = {"it", "this", "that", "they", "them", "its", "their",
+                                    "the condition", "the disease", "the drug", "the medication"}
+                if any(f" {p} " in f" {query_lower} " or query_lower.startswith(p + " ")
+                       for p in pronoun_triggers):
+                    resolve_prompt = ChatPromptTemplate.from_template(
+                        "Given this conversation history:\n{history}\n\n"
+                        "Rewrite this follow-up question as a self-contained question "
+                        "by replacing any pronouns or vague references with the actual subject.\n"
+                        "Follow-up question: {query}\n"
+                        "Rewritten question (return ONLY the rewritten question):"
+                    )
+                    try:
+                        resolve_chain = resolve_prompt | self.llm | StrOutputParser()
+                        resolved_query = resolve_chain.invoke(
+                            {"history": history, "query": query}
+                        ).strip().strip('"').strip("'")
+                    except Exception:
+                        resolved_query = query  # fallback to original
+
             prompt = ChatPromptTemplate.from_template(
                 "Classify the following user message into one of these intents: "
                 "Greeting, General Chat, Medical Question, Nutrition, Mental Health, "
@@ -152,7 +191,7 @@ class WorkflowNodes:
                 "Respond ONLY with the intent name.\n\nMessage: {query}"
             )
             chain  = prompt | self.llm | StrOutputParser()
-            intent = chain.invoke({"query": state["query"]}).strip()
+            intent = chain.invoke({"query": resolved_query}).strip()
             intent = intent.replace(".", "").replace('"', "").replace("'", "").strip()
 
             valid = [
@@ -166,7 +205,9 @@ class WorkflowNodes:
             elapsed = time.time() - t0
             log_node_execution("intent_detection_node", elapsed, "Success", f"Intent: {intent}")
             return {
-                "intent": intent,
+                "intent":  intent,
+                # store the resolved query back into state for downstream nodes
+                "query":   resolved_query,
                 "request_log": {"intent": intent},
             }
         except Exception as e:
@@ -268,9 +309,27 @@ class WorkflowNodes:
                 )
 
             sources          = [(doc, score) for doc, score in results]
-            confidences      = [score for _, score in results]
+            confidences      = [float(score) for _, score in results]   # P1: numpy→float
             confidence_label = get_confidence_label(min(confidences)) if confidences else "Low"
-            avg_sim          = round(sum(confidences) / len(confidences), 4) if confidences else 0.0
+            avg_sim          = float(round(sum(confidences) / len(confidences), 4)) if confidences else 0.0  # P1+P3
+
+            # P3: normalise similarity→confidence using consistent thresholds
+            # scores here are distances (lower = more similar); convert for label
+            if confidences:
+                best_dist = min(confidences)
+                similarity = max(0.0, 1.0 - best_dist)   # approx similarity
+                if similarity >= 0.85:
+                    confidence_label = "High"
+                elif similarity >= 0.60:
+                    confidence_label = "Medium"
+                else:
+                    confidence_label = "Low"
+
+            # P5: ensure tool_name always reflects retrieval
+            tool_name_out = "knowledge_retrieval_tool"
+
+            # P8: improved dedup key (title + page) is already handled in _merge()
+            #     hybrid_metrics already has duplicates_removed from KnowledgeRetrievalResult
 
             return {
                 "retrieved_docs":        results,
@@ -279,10 +338,10 @@ class WorkflowNodes:
                 "confidence":            confidence_label,
                 "avg_similarity":        avg_sim,
                 "hybrid_search_metrics": hybrid_metrics,
-                "metrics":               {"retriever_time": search_ms},
-                # Phase 7.1 compat field – still used by formatter
-                "tool_name":             "knowledge_retrieval_tool",
-                "request_log":           {"retrieval_ms": search_ms},
+                "metrics":               {"retriever_time": int(search_ms)},  # P1: numpy→int
+                # P5: always populate tool_name when retrieval runs
+                "tool_name":             tool_name_out,
+                "request_log":           {"retrieval_ms": int(search_ms)},
             }
         except Exception as e:
             log_error("retriever_node", e)
@@ -305,11 +364,12 @@ class WorkflowNodes:
         query_lower = query.lower()
 
         base: Dict[str, Any] = {
-            "tool_name":           "",
             "tool_result":         {},
             "calculator_output":   "",
             "doc_analysis_output": "",
         }
+        # P5: Don't reset tool_name here — preserves retriever_node's "knowledge_retrieval_tool"
+        # tool_name is only overwritten when this node actually invokes a tool
 
         # ── Nutrition → MedicalCalculatorTool ────────────────────────────────
         if agent_type == "nutrition":
@@ -370,6 +430,7 @@ class WorkflowNodes:
             **base,
             "tool_result_obj": tr,
             "request_log":     {"tool": "none"},
+            # P5: do not override tool_name — keep whatever retriever_node set
         }
 
     # ────────────────────────────────────────────────────────────────────────
@@ -435,7 +496,16 @@ class WorkflowNodes:
         try:
             metrics    = state.get("metrics", {})
             total_time = time.time() - metrics.get("start_time", t0)
-            metrics["total_time"] = total_time
+            metrics["total_time"] = float(total_time)  # P1: native float
+
+            # P10: detailed timing breakdown
+            retriever_ms = int(metrics.get("retriever_time", 0))
+            llm_ms       = int(metrics.get("llm_time", 0) * 1000)
+            metrics.update({
+                "retriever_ms": retriever_ms,
+                "llm_ms":       llm_ms,
+                "total_ms":     int(total_time * 1000),
+            })
 
             from .metrics import export_metrics
             # Merge ToolResult dict into metrics for export
@@ -452,7 +522,7 @@ class WorkflowNodes:
                 intent                = state.get("intent"),
                 tool_name             = state.get("tool_name", ""),
                 hybrid_search_metrics = state.get("hybrid_search_metrics", {}),
-                avg_similarity        = state.get("avg_similarity", 0.0),
+                avg_similarity        = float(state.get("avg_similarity", 0.0)),  # P1
                 confidence            = state.get("confidence", ""),
             )
 
@@ -460,18 +530,18 @@ class WorkflowNodes:
             rlog = state.get("request_log", {})
             rlog.update({
                 "total_ms":       int(total_time * 1000),
-                "retrieval_ms":   int(metrics.get("retriever_time", 0)),
-                "llm_ms":         int(metrics.get("llm_time", 0) * 1000),
+                "retrieval_ms":   retriever_ms,
+                "llm_ms":         llm_ms,
                 "status":         "ok" if not state.get("error") else "error",
             })
 
             log_node_execution(
                 "formatter_node", time.time() - t0,
-                "Success", f"Total: {total_time:.2f}s"
+                "Success", f"Total: {total_time:.2f}s | Retrieval: {retriever_ms}ms | LLM: {llm_ms}ms"
             )
             return {
                 "response":        formatted,
-                "processing_time": total_time,
+                "processing_time": float(total_time),  # P1: native float
                 "request_log":     rlog,
             }
         except Exception as e:

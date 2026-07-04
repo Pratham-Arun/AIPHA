@@ -83,7 +83,8 @@ class DrugInformationAgent:
             })
             return response + DISCLAIMER
         except Exception as e:
+            print(f"[DrugInformationAgent] Error: {e}")
             return (
                 "I'm sorry, I encountered an issue fetching drug information. "
-                f"Please try again. (Error: {e})"
+                "Please try again."
             )

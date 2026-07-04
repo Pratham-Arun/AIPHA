@@ -153,35 +153,11 @@ class FormatterAgent:
         """
         parts = []
 
-        # 1. Agent label
-        agent_label = AGENT_LABELS.get(agent_type, "🤖 AI Health Assistant")
-        parts.append(f"*Answered by: {agent_label}*")
+        # Phase 8.1: The frontend (MessageBubble) now handles all metadata display
+        # (agent label, tool, sources, metrics, processing time) using the structured
+        # API response fields. The response field should contain ONLY the clean AI answer.
 
-        # 2. Tool badge
-        if tool_name and tool_name in TOOL_LABELS:
-            parts.append(f"*Tool used: {TOOL_LABELS[tool_name]}*")
-
-        parts.append("")  # blank separator line
-
-        # 3. Response body
+        # Response body only — no agent label, tool badge, citations, metrics, or timing
         parts.append(response)
 
-        # 4. Citations
-        if sources:
-            citation_block = _format_citations(sources)
-            if citation_block:
-                parts.append(citation_block)
-
-        # 5. Hybrid search metrics (Phase 7.2)
-        if hybrid_search_metrics:
-            hm_block = _format_hybrid_metrics(
-                hybrid_search_metrics, avg_similarity, confidence
-            )
-            if hm_block:
-                parts.append(hm_block)
-
-        # 6. Processing time footer
-        if processing_time is not None:
-            parts.append(f"\n\n*⏱ Processing time: {processing_time:.2f}s*")
-
-        return "\n".join(parts)
+        return "\n".join(parts).strip()

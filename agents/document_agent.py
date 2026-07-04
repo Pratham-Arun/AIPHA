@@ -94,7 +94,8 @@ class DocumentQAAgent:
                 "doc_analysis_output": analysis_section,
             })
         except Exception as e:
+            print(f"[DocumentQAAgent] Error: {e}")
             return (
                 "I'm sorry, I encountered an issue retrieving information from the "
-                f"medical documents. Please try again. (Error: {e})"
+                "medical documents. Please try again."
             )

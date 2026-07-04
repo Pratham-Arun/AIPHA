@@ -111,9 +111,9 @@ class KnowledgeRetrievalResult:
     def __post_init__(self) -> None:
         self.final_count = len(self.chunks)
         if self.chunks:
-            scores = [s for _, s in self.chunks]
+            scores = [float(s) for _, s in self.chunks]   # P1: ensure native float
             best   = min(scores)
-            self.confidence    = self.confidence_label(best)
+            self.confidence     = self.confidence_label(best)
             self.avg_similarity = round(sum(scores) / len(scores), 4)
 
     def format_summary(self) -> str:
@@ -244,7 +244,9 @@ class KnowledgeRetrievalTool:
             context_str, results, discarded, ms = self.rag.retrieve(
                 query, filter_dict=filter_dict
             )
-            return results, discarded, ms
+            # P1: convert all scores to native Python float to prevent numpy.float64 in state
+            results = [(doc, float(score)) for doc, score in results]
+            return results, int(discarded), int(ms)
         except Exception:
             return [], 0, 0
 
@@ -306,11 +308,11 @@ class KnowledgeRetrievalTool:
             )
             # Convert BM25 score to a pseudo-distance (lower = better, like ChromaDB)
             # Normalise: max_score → 0.0 distance, 0 score → 1.5 distance
-            max_score = scores.max() if hasattr(scores, "max") else max(scores)
+            max_score = float(max(scores)) if len(scores) > 0 else 0.0  # P1: native float
             results = []
             for (doc, _orig_score), bm25_score in ranked[:top_k]:
                 if max_score > 0:
-                    pseudo_dist = 1.5 * (1.0 - bm25_score / max_score)
+                    pseudo_dist = float(1.5 * (1.0 - bm25_score / max_score))  # P1
                 else:
                     pseudo_dist = 1.5
                 results.append((doc, pseudo_dist))
@@ -355,17 +357,20 @@ class KnowledgeRetrievalTool:
             rrf_scores.values(), key=lambda x: x[2], reverse=True
         )[:top_k]
 
-        # Content-based deduplication (identical page_content)
+        # Content-based deduplication — key on (title + page + first 200 chars of content)
         seen_content: set = set()
         deduped  = []
         dup_count = 0
         for doc, score, _ in sorted_items:
-            content_key = doc.page_content[:200]  # use first 200 chars as fingerprint
+            meta = doc.metadata if hasattr(doc, "metadata") else {}
+            title = meta.get("title", "")
+            page  = str(meta.get("page", ""))
+            content_key = f"{title}|{page}|{doc.page_content[:200]}"
             if content_key in seen_content:
                 dup_count += 1
                 continue
             seen_content.add(content_key)
-            deduped.append((doc, score))
+            deduped.append((doc, float(score)))   # P1: ensure native float
 
         return deduped, dup_count
 

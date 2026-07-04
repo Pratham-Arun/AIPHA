@@ -64,8 +64,9 @@ class GeneralHealthAgent:
                 "chat_history": chat_history,
             })
         except Exception as e:
+            print(f"[GeneralHealthAgent] Error: {e}")
             return (
                 "Hello! I'm your AI Health Assistant. I'm here to help with health "
                 "questions, wellness tips, and general medical information. "
-                f"How can I help you today? (Error recovering: {e})"
+                "How can I help you today?"
             )

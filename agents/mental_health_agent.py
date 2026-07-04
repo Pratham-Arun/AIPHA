@@ -113,7 +113,8 @@ class MentalHealthAgent:
             })
             return response + DISCLAIMER
         except Exception as e:
+            print(f"[MentalHealthAgent] Error: {e}")
             return (
                 "I'm sorry, I encountered an issue generating a wellness response. "
-                f"Please try again. (Error: {e})"
+                "Please try again."
             )
