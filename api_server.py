@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
     # Validate config
     config.validate_config()
     api_key = config.GOOGLE_API_KEY
-    print(f"✓ Using Google API Key ending with: ...{api_key[-6:]}")
+    print(f"[OK] Using Google API Key ending with: ...{api_key[-6:]}")
 
     # MongoDB
     MongoConnection.validate_connection()
@@ -100,14 +100,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS
+# CORS — accepts all origins for easy deployment (dev/testing)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "https://*.vercel.app",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -8,10 +8,11 @@ import {
   Files, 
   Upload, 
   GitMerge, 
-  Activity, 
+  BarChart2,
+  HeartPulse,
   Calculator, 
   Settings,
-  Menu
+  Activity,
 } from "lucide-react"
 import { Button } from "./ui/button"
 
@@ -20,8 +21,8 @@ const navItems = [
   { name: "Knowledge Base", href: "/documents", icon: Files },
   { name: "Upload", href: "/upload", icon: Upload },
   { name: "Workflow Visualizer", href: "/workflow", icon: GitMerge },
-  { name: "Analytics", href: "/analytics", icon: Activity },
-  { name: "System Dashboard", href: "/dashboard", icon: Activity },
+  { name: "Analytics", href: "/analytics", icon: BarChart2 },
+  { name: "System Dashboard", href: "/dashboard", icon: HeartPulse },
   { name: "Medical Calculator", href: "/calculator", icon: Calculator },
   { name: "Settings", href: "/settings", icon: Settings },
 ]

@@ -6,28 +6,44 @@ import { AnalyticsData } from "@/types"
 import { MetricCard } from "@/components/analytics/MetricCard"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from "recharts"
 import { MessageSquare, Clock, Search, Database, Loader2 } from "lucide-react"
-
-const COLORS = ['#0ea5e9', '#8b5cf6', '#10b981', '#f43f5e', '#f59e0b', '#64748b']
+import { ErrorDisplay } from "@/components/ErrorDisplay"
 
 export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
 
-  useEffect(() => {
+  const fetchData = () => {
+    setIsLoading(true)
+    setError(null)
     apiService.getAnalytics()
       .then(setData)
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err)
+        setError(err)
+      })
       .finally(() => setIsLoading(false))
+  }
+
+  useEffect(() => {
+    fetchData()
   }, [])
 
   if (isLoading) {
     return (
       <div className="flex h-[80vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="container max-w-6xl py-8 md:py-12 px-4 md:px-8">
+        <ErrorDisplay error={error} onRetry={fetchData} />
       </div>
     )
   }
@@ -42,11 +58,6 @@ export default function AnalyticsPage() {
   }
 
   // Format data for charts
-  const agentData = Object.entries(data.agent_usage).map(([name, value]) => ({
-    name: name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-    value
-  }))
-
   const toolData = Object.entries(data.tool_usage).map(([name, value]) => ({
     name: name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
     count: value
@@ -88,38 +99,7 @@ export default function AnalyticsPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>Agent Usage Distribution</CardTitle>
-            <CardDescription>Breakdown of which specialised agents are handling queries.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={agentData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    outerRadius={100}
-                    fill="#8884d8"
-                    dataKey="value"
-                    label={({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
-                  >
-                    {agentData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value) => [`${value} queries`, 'Usage']} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
+      <div className="grid grid-cols-1 gap-8">
         <Card>
           <CardHeader>
             <CardTitle>Tool Executions</CardTitle>

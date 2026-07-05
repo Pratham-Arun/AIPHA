@@ -40,14 +40,7 @@ export default function LandingPage() {
             </div>
             <span className="text-xl font-bold tracking-tight">AIPHA</span>
           </div>
-          <nav className="hidden md:flex gap-6">
-            <Link href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Features</Link>
-            <Link href="#architecture" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">Architecture</Link>
-          </nav>
           <div className="flex items-center gap-4">
-            <Link href="/chat">
-              <Button>Launch App <ArrowRight className="ml-2 h-4 w-4" /></Button>
-            </Link>
           </div>
         </div>
       </header>
@@ -60,10 +53,6 @@ export default function LandingPage() {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5 }}
         >
-          <div className="inline-flex items-center rounded-full border bg-muted/50 px-3 py-1 text-sm font-medium">
-            <span className="flex h-2 w-2 rounded-full bg-primary mr-2 animate-pulse"></span>
-            Phase 8 UI Engine Active
-          </div>
           <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl md:text-7xl lg:text-8xl">
             Intelligent Health <br className="hidden sm:block" />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-teal-400">

@@ -5,22 +5,19 @@ import { apiService } from "@/services/api"
 import { SystemStatus } from "@/types"
 import { StatusCard } from "@/components/dashboard/StatusCard"
 import { Button } from "@/components/ui/button"
-import { RefreshCw, Activity, Database, FileText, Wrench, HeartPulse } from "lucide-react"
+import { RefreshCw, Activity, Database, FileText, Wrench } from "lucide-react"
 
 export default function DashboardPage() {
   const [status, setStatus] = useState<SystemStatus | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState("")
 
   const fetchStatus = async () => {
     setIsLoading(true)
-    setError("")
     try {
       const data = await apiService.getSystemStatus()
       setStatus(data)
     } catch (err) {
       console.error("Failed to fetch system status", err)
-      setError("Unable to connect to the backend services. Ensure the API server is running.")
     } finally {
       setIsLoading(false)
     }
@@ -38,8 +35,7 @@ export default function DashboardPage() {
     <div className="container max-w-6xl py-8 md:py-12 px-4 md:px-8">
       <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-            <HeartPulse className="h-8 w-8 text-primary" />
+          <h1 className="text-3xl font-bold tracking-tight">
             System Dashboard
           </h1>
           <p className="text-muted-foreground mt-1">
@@ -52,11 +48,7 @@ export default function DashboardPage() {
         </Button>
       </div>
 
-      {error ? (
-        <div className="bg-destructive/10 text-destructive p-6 rounded-lg text-center">
-          <p>{error}</p>
-        </div>
-      ) : !status ? (
+      {!status ? (
         <div className="flex justify-center py-20">
           <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
         </div>

@@ -7,7 +7,8 @@ import {
   MessageSquare, 
   Files, 
   GitMerge, 
-  Activity, 
+  Activity,
+  HeartPulse,
   Menu
 } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
@@ -18,7 +19,7 @@ const mobileNavItems = [
   { name: "Chat", href: "/chat", icon: MessageSquare },
   { name: "Documents", href: "/documents", icon: Files },
   { name: "Workflow", href: "/workflow", icon: GitMerge },
-  { name: "Dashboard", href: "/dashboard", icon: Activity },
+  { name: "Dashboard", href: "/dashboard", icon: HeartPulse },
 ]
 
 export function MobileNav() {

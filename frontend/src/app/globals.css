@@ -130,3 +130,44 @@
     @apply font-sans;
   }
 }
+
+/* ── Accent color overrides ─────────────────────────────────────── */
+/* Teal (default — same as base :root) */
+[data-accent="teal"] {
+  --primary: oklch(0.536 0.165 187.94);
+  --ring:    oklch(0.536 0.165 187.94);
+  --sidebar-primary: oklch(0.536 0.165 187.94);
+  --sidebar-ring:    oklch(0.536 0.165 187.94);
+}
+
+/* Blue */
+[data-accent="blue"] {
+  --primary: oklch(0.546 0.212 264.052);
+  --ring:    oklch(0.546 0.212 264.052);
+  --sidebar-primary: oklch(0.546 0.212 264.052);
+  --sidebar-ring:    oklch(0.546 0.212 264.052);
+}
+
+/* Cyan */
+[data-accent="cyan"] {
+  --primary: oklch(0.609 0.157 210.0);
+  --ring:    oklch(0.609 0.157 210.0);
+  --sidebar-primary: oklch(0.609 0.157 210.0);
+  --sidebar-ring:    oklch(0.609 0.157 210.0);
+}
+
+/* Orange */
+[data-accent="orange"] {
+  --primary: oklch(0.646 0.222 41.116);
+  --ring:    oklch(0.646 0.222 41.116);
+  --sidebar-primary: oklch(0.646 0.222 41.116);
+  --sidebar-ring:    oklch(0.646 0.222 41.116);
+}
+
+/* Red */
+[data-accent="red"] {
+  --primary: oklch(0.577 0.245 27.325);
+  --ring:    oklch(0.577 0.245 27.325);
+  --sidebar-primary: oklch(0.577 0.245 27.325);
+  --sidebar-ring:    oklch(0.577 0.245 27.325);
+}
