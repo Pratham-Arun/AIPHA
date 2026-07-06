@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version as pkg_version
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -44,6 +47,18 @@ _calculator: MedicalCalculatorTool | None = None
 
 METRICS_FILE = Path(__file__).parent / "metrics.json"
 
+_startup_started_at = time.monotonic()
+_startup_completed_at: float | None = None
+_startup_status = "starting"
+_startup_error: str | None = None
+_component_state = {
+    "mongodb": False,
+    "gridfs": False,
+    "chromadb": False,
+    "gemini": False,
+    "langgraph": False,
+}
+
 
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
@@ -51,44 +66,73 @@ METRICS_FILE = Path(__file__).parent / "metrics.json"
 async def lifespan(app: FastAPI):
     """Initialise all backend components on startup, cleanup on shutdown."""
     global _llm, _memory, _doc_service, _rag, _workflow, _status_tool, _calculator
+    global _startup_completed_at, _startup_status, _startup_error, _component_state
 
-    # Validate config
-    config.validate_config()
-    api_key = config.GOOGLE_API_KEY
-    print(f"[OK] Using Google API Key ending with: ...{api_key[-6:]}")
+    _startup_status = "starting"
+    _startup_error = None
+    _startup_completed_at = None
+    _component_state = {
+        "mongodb": False,
+        "gridfs": False,
+        "chromadb": False,
+        "gemini": False,
+        "langgraph": False,
+    }
 
-    # MongoDB
-    MongoConnection.validate_connection()
+    try:
+        # Validate config
+        config.validate_config()
+        api_key = config.GOOGLE_API_KEY
+        print(f"[OK] Using Google API Key ending with: ...{api_key[-6:]}")
 
-    # Core components
-    _llm = ChatGoogleGenerativeAI(
-        model=config.LLM_MODEL,
-        temperature=config.LLM_TEMPERATURE,
-        google_api_key=config.GOOGLE_API_KEY,
-    )
-    _memory = MemoryManager()
-    _doc_service = DocumentService()
-    _rag = RAGPipeline()
-    _rag.initialize()
+        _startup_status = "loading_models"
 
-    # Workflow
-    _workflow = HealthAssistantWorkflow(
-        llm=_llm, memory=_memory, rag=_rag, doc_service=_doc_service
-    )
+        # MongoDB
+        MongoConnection.validate_connection()
+        _component_state["mongodb"] = True
 
-    # Tools
-    _status_tool = SystemStatusTool(
-        rag=_rag, doc_service=_doc_service, workflow=_workflow, llm=_llm
-    )
-    _calculator = MedicalCalculatorTool()
+        # Core components
+        _llm = ChatGoogleGenerativeAI(
+            model=config.LLM_MODEL,
+            temperature=config.LLM_TEMPERATURE,
+            google_api_key=config.GOOGLE_API_KEY,
+        )
+        _component_state["gemini"] = True
+        _memory = MemoryManager()
+        _doc_service = DocumentService()
+        _component_state["gridfs"] = True
 
-    print("✅ API Server ready — all components initialised")
-    yield
+        _startup_status = "loading_vectors"
+        _rag = RAGPipeline()
+        _rag.initialize()
+        _component_state["chromadb"] = True
 
-    # Shutdown
-    if _rag:
-        _rag.shutdown()
-    print("🛑 API Server shutting down")
+        # Workflow
+        _workflow = HealthAssistantWorkflow(
+            llm=_llm, memory=_memory, rag=_rag, doc_service=_doc_service
+        )
+        _component_state["langgraph"] = True
+
+        # Tools
+        _status_tool = SystemStatusTool(
+            rag=_rag, doc_service=_doc_service, workflow=_workflow, llm=_llm
+        )
+        _calculator = MedicalCalculatorTool()
+
+        _startup_status = "ready"
+        _startup_completed_at = time.monotonic()
+        print("✅ API Server ready — all components initialised")
+        yield
+
+        # Shutdown
+        if _rag:
+            _rag.shutdown()
+        print("🛑 API Server shutting down")
+    except Exception as exc:
+        _startup_status = "error"
+        _startup_error = str(exc)
+        print(f"❌ API Server startup failed: {exc}")
+        raise
 
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
@@ -100,10 +144,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS — accepts all origins for easy deployment (dev/testing)
+# CORS — allow localhost during development and explicit production origins
+cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "http://localhost:3000").split(",")
+cors_origins = [origin.strip() for origin in cors_origins if origin.strip()]
+if not cors_origins:
+    cors_origins = ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -213,6 +262,27 @@ class AnalyticsResponse(BaseModel):
     total_with_retrieval: int
 
 
+class BuildInfo(BaseModel):
+    git_commit: str
+    build_date: str
+    deployment: str
+
+
+class VersionResponse(BaseModel):
+    name: str
+    version: str
+    environment: str
+    python: str
+    langgraph: str
+    documents: int
+    vectors: int
+    components: Dict[str, bool]
+    startup_time: str
+    build: BuildInfo
+    status: str
+    warnings: List[str] = Field(default_factory=list)
+
+
 # ── Display label mappings ────────────────────────────────────────────────────
 
 AGENT_DISPLAY = {
@@ -243,12 +313,111 @@ def _confidence_label(distance: float) -> str:
     return "Low"
 
 
+def _build_version_payload() -> VersionResponse:
+    document_count = 0
+    vector_count = 0
+    warnings: List[str] = []
+
+    if _doc_service:
+        try:
+            documents = _doc_service.list_documents() or []
+            document_count = len(documents)
+        except Exception:
+            document_count = 0
+
+    if _rag:
+        try:
+            vector_count = _rag.get_document_count() if hasattr(_rag, "get_document_count") else 0
+        except Exception:
+            vector_count = 0
+
+    if _startup_status == "error":
+        status = "error"
+        warnings.append(_startup_error or "Critical startup failure")
+    elif _startup_status == "ready" and all(
+        [
+            _component_state.get("mongodb", False),
+            _component_state.get("chromadb", False),
+            _component_state.get("langgraph", False),
+        ]
+    ):
+        status = "ready"
+    elif _startup_status == "ready":
+        status = "degraded"
+        missing = [
+            name for name, healthy in _component_state.items()
+            if name in {"mongodb", "chromadb", "langgraph"} and not healthy
+        ]
+        if missing:
+            warnings.append(f"Missing critical components: {', '.join(missing)}")
+    elif _startup_status == "loading_vectors":
+        status = "loading_vectors"
+    elif _startup_status == "loading_models":
+        status = "loading_models"
+    else:
+        status = "starting"
+
+    if _startup_completed_at is None:
+        startup_time_seconds = time.monotonic() - _startup_started_at
+    else:
+        startup_time_seconds = _startup_completed_at - _startup_started_at
+
+    try:
+        langgraph_version = pkg_version("langgraph")
+    except PackageNotFoundError:
+        langgraph_version = "unknown"
+
+    git_commit = (
+        os.getenv("GIT_COMMIT")
+        or os.getenv("RENDER_GIT_COMMIT")
+        or os.getenv("VERCEL_GIT_COMMIT_SHA")
+        or "unknown"
+    )
+    build_date = (
+        os.getenv("BUILD_DATE")
+        or os.getenv("RENDER_GIT_COMMIT_DATE")
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    deployment = (
+        "Render"
+        if os.getenv("RENDER") == "true"
+        else "Vercel"
+        if os.getenv("VERCEL") == "1"
+        else "local"
+    )
+
+    return VersionResponse(
+        name="AIPHA",
+        version="1.0.0",
+        environment=config.APP_ENV,
+        python=f"{sys.version_info.major}.{sys.version_info.minor}",
+        langgraph=langgraph_version,
+        documents=document_count,
+        vectors=vector_count,
+        components=_component_state,
+        startup_time=f"{startup_time_seconds:.1f}s",
+        build=BuildInfo(
+            git_commit=git_commit,
+            build_date=build_date,
+            deployment=deployment,
+        ),
+        status=status,
+        warnings=warnings,
+    )
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @app.get("/api/health")
 async def health_check():
     """Simple liveness probe."""
     return {"status": "ok"}
+
+
+@app.get("/api/version", response_model=VersionResponse)
+async def version_info():
+    """Return deployment metadata and resource counts for quick verification."""
+    return _build_version_payload()
 
 
 @app.post("/api/chat", response_model=ChatResponse)

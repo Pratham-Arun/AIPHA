@@ -6,18 +6,22 @@ import { SystemStatus } from "@/types"
 import { StatusCard } from "@/components/dashboard/StatusCard"
 import { Button } from "@/components/ui/button"
 import { RefreshCw, Activity, Database, FileText, Wrench } from "lucide-react"
+import { ErrorDisplay } from "@/components/ErrorDisplay"
 
 export default function DashboardPage() {
   const [status, setStatus] = useState<SystemStatus | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
 
   const fetchStatus = async () => {
     setIsLoading(true)
     try {
+      setError(null)
       const data = await apiService.getSystemStatus()
       setStatus(data)
     } catch (err) {
       console.error("Failed to fetch system status", err)
+      setError(err)
     } finally {
       setIsLoading(false)
     }
@@ -48,11 +52,13 @@ export default function DashboardPage() {
         </Button>
       </div>
 
-      {!status ? (
+      {!status && !error ? (
         <div className="flex justify-center py-20">
           <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
         </div>
-      ) : (
+      ) : error ? (
+        <ErrorDisplay error={error} onRetry={fetchStatus} showDashboardLink={false} />
+      ) : status ? (
         <div className="space-y-8">
           {/* Top Level Summary */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -123,7 +129,7 @@ export default function DashboardPage() {
             Last checked: {new Date().toLocaleTimeString()} (Took {status.check_time_ms}ms)
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

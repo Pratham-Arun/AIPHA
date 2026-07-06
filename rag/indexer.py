@@ -92,11 +92,11 @@ class Indexer:
                 print("    Updating metadata...")
                 self.doc_service.mark_document_indexed(doc_id, chunk_count, file_hash=file_hash)
 
-                print(f"  ✓ Successfully indexed '{filename}' ({chunk_count} chunks)")
+                print(f"  [OK] Successfully indexed '{filename}' ({chunk_count} chunks)")
                 indexed_count += 1
 
             except Exception as e:
-                print(f"  ✗ Failed to index '{filename}': {e}")
+                print(f"  [ERROR] Failed to index '{filename}': {e}")
             finally:
                 if temp_path and temp_path.exists():
                     try:

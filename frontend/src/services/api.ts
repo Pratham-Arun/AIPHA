@@ -29,6 +29,25 @@ import {
   logCancelled,
 } from "./apiLogger";
 
+export interface BackendVersionInfo {
+  name: string;
+  version: string;
+  environment: string;
+  python: string;
+  langgraph: string;
+  documents: number;
+  vectors: number;
+  components: Record<string, boolean>;
+  startup_time: string;
+  warnings: string[];
+  build: {
+    git_commit: string;
+    build_date: string;
+    deployment: string;
+  };
+  status: string;
+}
+
 // ── Base URL ────────────────────────────────────────────────────────────────
 // In development, the Next.js API proxy forwards /api/* → FastAPI.
 // In production (Vercel), vercel.json rewrites handle the same.
@@ -214,7 +233,12 @@ async function requestWithRetry<T>(
 export const apiService = {
   // ── Health Check ────────────────────────────────────────────────────────
   async healthCheck(signal?: AbortSignal): Promise<{ status: string }> {
-    const response = await api.get<{ status: string }>("/health", { signal });
+    const response = await api.get<{ status: string }> ("/health", { signal });
+    return response.data;
+  },
+
+  async getVersion(signal?: AbortSignal): Promise<BackendVersionInfo> {
+    const response = await api.get<BackendVersionInfo>("/version", { signal });
     return response.data;
   },
 

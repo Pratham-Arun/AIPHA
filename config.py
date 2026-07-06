@@ -7,7 +7,7 @@ env_path = Path(__file__).resolve().parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
-print(f"[CONFIG] ✓ Loaded GOOGLE_API_KEY ending with: ...{GOOGLE_API_KEY[-6:] if GOOGLE_API_KEY else 'NOT SET'}")
+print(f"[CONFIG] [OK] Loaded GOOGLE_API_KEY ending with: ...{GOOGLE_API_KEY[-6:] if GOOGLE_API_KEY else 'NOT SET'}")
 
 # ── Paths ──
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -17,7 +17,7 @@ CHROMA_PERSIST_DIR = DATA_DIR / "chroma_db"
 
 # ── Environment & MongoDB Settings ──
 APP_ENV = os.getenv("APP_ENV", "development")
-MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb+srv://prathamarun7_db_user:<db_password>@aipha.rrhobx7.mongodb.net/?appName=AIPHA")
 DATABASE_NAME = os.getenv("DATABASE_NAME", "health_assistant")
 
 # ── RAG Settings ──

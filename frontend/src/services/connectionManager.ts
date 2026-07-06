@@ -80,14 +80,29 @@ class ConnectionManager {
     });
   }
 
-  /** Force an immediate health check. */
+  /** Force an immediate backend readiness check. */
   async check(): Promise<boolean> {
     try {
-      await apiService.healthCheck();
+      const version = await apiService.getVersion();
       this.lastChecked = new Date();
       this.failureCount = 0;
-      this.setState("connected");
-      return true;
+
+      const criticalComponentsReady =
+        version.components?.mongodb &&
+        version.components?.chromadb &&
+        version.components?.langgraph;
+
+      if (version.status === "ready" && criticalComponentsReady) {
+        this.setState("connected");
+        return true;
+      }
+
+      if (this.state === "connected") {
+        this.setState("reconnecting");
+      } else if (this.state === "connecting") {
+        this.setState("connecting");
+      }
+      return false;
     } catch {
       this.lastChecked = new Date();
       this.failureCount++;

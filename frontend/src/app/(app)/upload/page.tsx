@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Shield, FileText, CheckCircle2, AlertCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ErrorDisplay } from "@/components/ErrorDisplay"
 
 export default function UploadPage() {
   const router = useRouter()
@@ -58,7 +59,7 @@ export default function UploadPage() {
       setIsUploading(false)
       setStatus({ 
         type: "error", 
-        message: error.response?.data?.detail || "Failed to upload document. Please try again." 
+        message: error 
       })
     }
   }
@@ -132,13 +133,15 @@ export default function UploadPage() {
                 </div>
               </div>
 
-              {status.type !== "idle" && (
-                <div className={cn(
-                  "p-4 rounded-lg flex items-start gap-3 mt-4",
-                  status.type === "success" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                )}>
-                  {status.type === "success" ? <CheckCircle2 className="h-5 w-5 mt-0.5" /> : <AlertCircle className="h-5 w-5 mt-0.5" />}
+              {status.type === "success" && (
+                <div className="p-4 rounded-lg flex items-start gap-3 mt-4 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="h-5 w-5 mt-0.5" />
                   <div className="text-sm font-medium">{status.message}</div>
+                </div>
+              )}
+              {status.type === "error" && (
+                <div className="mt-4">
+                  <ErrorDisplay error={status.message} compact />
                 </div>
               )}
             </CardContent>

@@ -79,7 +79,7 @@ class SystemStatusResult:
             f"{'Agents':<20}: {self.agent_count}",
             f"{'Tools':<20}: {self.tool_count}",
             "-" * w,
-            f"{'Overall':<20}: {'Healthy ✓' if self.overall_healthy else 'Degraded ✗'}",
+            f"{'Overall':<20}: {'Healthy OK' if self.overall_healthy else 'Degraded ERROR'}",
             f"{'Execution Time':<20}: {self.check_time_ms}ms",
             "=" * w,
         ]

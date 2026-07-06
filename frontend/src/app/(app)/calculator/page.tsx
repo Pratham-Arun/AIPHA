@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Calculator, Activity, ArrowRight, Loader2 } from "lucide-react"
+import { ErrorDisplay } from "@/components/ErrorDisplay"
 
 const schema = z.object({
   height_cm: z.coerce.number().min(50).max(300).optional(),
@@ -71,8 +72,8 @@ export default function CalculatorPage() {
     if (!error) return null
 
     return (
-      <div className="mt-6 p-4 bg-destructive/10 border border-destructive/20 rounded-xl">
-        <p className="text-sm text-destructive">{error}</p>
+      <div className="mt-6">
+        <ErrorDisplay error={error} compact />
       </div>
     )
   }

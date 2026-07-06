@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Loader2, Plus, Search } from "lucide-react"
 import Link from "next/link"
+import { ErrorDisplay } from "@/components/ErrorDisplay"
 
 export default function DocumentsPage() {
   const [documents, setDocuments] = useState<Document[]>([])
@@ -84,10 +85,7 @@ export default function DocumentsPage() {
           <p>Loading documents...</p>
         </div>
       ) : error ? (
-        <div className="bg-destructive/10 text-destructive p-6 rounded-lg text-center">
-          <p>{error}</p>
-          <Button variant="outline" className="mt-4" onClick={fetchDocuments}>Try Again</Button>
-        </div>
+        <ErrorDisplay error={error} onRetry={fetchDocuments} />
       ) : filteredDocs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center border rounded-xl bg-muted/10 border-dashed">
           <div className="bg-muted p-4 rounded-full mb-4">
