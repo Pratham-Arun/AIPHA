@@ -2,50 +2,81 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { apiService } from "@/services/api"
+import { useAuth } from "@/contexts/AuthContext"
 import { UploadZone } from "@/components/upload/UploadZone"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
-import { Shield, FileText, CheckCircle2, AlertCircle } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Shield, CheckCircle2 } from "lucide-react"
 import { ErrorDisplay } from "@/components/ErrorDisplay"
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 
 export default function UploadPage() {
   const router = useRouter()
+  const { user, accessToken } = useAuth()
+
+  // Hard guard — users who somehow reach this page get a clear message
+  if (user && user.role !== "admin") {
+    return (
+      <div className="container max-w-2xl py-20 px-8 text-center">
+        <h1 className="text-2xl font-bold text-destructive mb-2">Access Denied</h1>
+        <p className="text-muted-foreground">Only administrators can upload documents.</p>
+        <Button className="mt-6" onClick={() => router.push("/documents")}>
+          View Documents
+        </Button>
+      </div>
+    )
+  }
+
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState("")
   const [category, setCategory] = useState("General")
   const [organization, setOrganization] = useState("General")
-  
   const [isUploading, setIsUploading] = useState(false)
   const [progress, setProgress] = useState(0)
-  const [status, setStatus] = useState<{ type: "idle" | "success" | "error", message: string }>({ type: "idle", message: "" })
+  const [status, setStatus] = useState<{ type: "idle" | "success" | "error"; message: string }>({
+    type: "idle",
+    message: "",
+  })
 
   const handleUpload = async () => {
-    if (!file) return
+    if (!file || !accessToken) return
 
     setIsUploading(true)
-    setProgress(20) // Fake initial progress
+    setProgress(20)
     setStatus({ type: "idle", message: "" })
 
     try {
-      // Simulate progress for UI feedback since this can take a while for large PDFs
       const progressInterval = setInterval(() => {
-        setProgress(prev => {
-          if (prev >= 90) return prev
-          return prev + 10
-        })
+        setProgress(prev => (prev >= 90 ? prev : prev + 10))
       }, 1000)
 
-      await apiService.uploadDocument(file, title || file.name.replace(".pdf", ""), category, organization)
-      
+      // Use admin upload endpoint
+      const formData = new FormData()
+      formData.append("file", file)
+      formData.append("title", title || file.name.replace(".pdf", ""))
+      formData.append("category", category)
+      formData.append("organization", organization)
+
+      const res = await fetch(`${API_BASE}/api/admin/upload`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: "include",
+        body: formData,
+      })
+
       clearInterval(progressInterval)
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.detail?.message || err.detail || "Upload failed")
+      }
+
       setProgress(100)
       setStatus({ type: "success", message: "Document uploaded and indexed successfully!" })
-      
-      // Reset form after a delay
+
       setTimeout(() => {
         setFile(null)
         setTitle("")
@@ -54,13 +85,9 @@ export default function UploadPage() {
         router.push("/documents")
       }, 2000)
     } catch (error: any) {
-      console.error("Upload failed:", error)
       setProgress(0)
       setIsUploading(false)
-      setStatus({ 
-        type: "error", 
-        message: error 
-      })
+      setStatus({ type: "error", message: error instanceof Error ? error.message : "Upload failed" })
     }
   }
 
@@ -78,14 +105,14 @@ export default function UploadPage() {
           <Card>
             <CardHeader>
               <CardTitle>Select File</CardTitle>
-              <CardDescription>Only PDF files are supported at this time.</CardDescription>
+              <CardDescription>Only PDF files are supported. Maximum size: 50 MB.</CardDescription>
             </CardHeader>
             <CardContent>
-              <UploadZone 
+              <UploadZone
                 onFileSelect={(f) => {
                   setFile(f)
                   if (f && !title) setTitle(f.name.replace(".pdf", ""))
-                }} 
+                }}
                 selectedFile={file}
                 isUploading={isUploading}
                 progress={progress}
@@ -101,32 +128,31 @@ export default function UploadPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="title">Document Title</Label>
-                <Input 
-                  id="title" 
-                  value={title} 
-                  onChange={(e) => setTitle(e.target.value)} 
+                <Input
+                  id="title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Type 2 Diabetes Treatment Guidelines"
                   disabled={isUploading}
                 />
               </div>
-              
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="category">Category</Label>
-                  <Input 
-                    id="category" 
-                    value={category} 
-                    onChange={(e) => setCategory(e.target.value)} 
+                  <Input
+                    id="category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
                     placeholder="e.g. Guidelines, Report"
                     disabled={isUploading}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="organization">Organization</Label>
-                  <Input 
-                    id="organization" 
-                    value={organization} 
-                    onChange={(e) => setOrganization(e.target.value)} 
+                  <Input
+                    id="organization"
+                    value={organization}
+                    onChange={(e) => setOrganization(e.target.value)}
                     placeholder="e.g. WHO, CDC"
                     disabled={isUploading}
                   />
@@ -146,22 +172,14 @@ export default function UploadPage() {
               )}
             </CardContent>
             <CardFooter className="bg-muted/30 flex justify-end gap-3 border-t px-6 py-4">
-              <Button 
-                variant="outline" 
-                onClick={() => {
-                  setFile(null)
-                  setTitle("")
-                  setStatus({ type: "idle", message: "" })
-                }}
+              <Button
+                variant="outline"
+                onClick={() => { setFile(null); setTitle(""); setStatus({ type: "idle", message: "" }) }}
                 disabled={isUploading}
               >
                 Cancel
               </Button>
-              <Button 
-                onClick={handleUpload} 
-                disabled={!file || isUploading}
-                className="min-w-[120px]"
-              >
+              <Button onClick={handleUpload} disabled={!file || isUploading} className="min-w-[120px]">
                 {isUploading ? "Uploading..." : "Upload & Index"}
               </Button>
             </CardFooter>
@@ -173,19 +191,13 @@ export default function UploadPage() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Shield className="h-5 w-5 text-primary" />
-                Privacy & Security
+                Admin Upload
               </CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground space-y-4">
-              <p>
-                All uploaded documents are processed locally. Data is chunked and stored in the local ChromaDB vector database.
-              </p>
-              <p>
-                <strong>BM25 Indexing:</strong> Documents are also automatically added to the BM25 keyword index for hybrid search capability.
-              </p>
-              <p>
-                Please ensure you have the right to upload and process any medical documents or patient data.
-              </p>
+            <CardContent className="text-sm text-muted-foreground space-y-3">
+              <p>Documents uploaded here are marked <strong>verified</strong> and immediately indexed into ChromaDB.</p>
+              <p>Only PDF files are accepted. Maximum file size is 50 MB.</p>
+              <p>After upload, documents appear in the Knowledge Base and are available for RAG retrieval.</p>
             </CardContent>
           </Card>
         </div>

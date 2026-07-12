@@ -62,7 +62,7 @@ class SupervisorAgent:
 
     def __init__(self, llm):
         self.llm = llm
-        self._chain = SUPERVISOR_PROMPT | self.llm | StrOutputParser()
+        self._chain = (SUPERVISOR_PROMPT | self.llm | StrOutputParser()) if llm is not None else None
 
         # Known intents that map directly without LLM routing
         self._intent_map = {
@@ -101,13 +101,29 @@ class SupervisorAgent:
             "published", "according to", "based on",
         }
 
-    def select_agent(self, query: str, intent: str) -> str:
+    def select_agent(self, query: str, intent: str, forced_agent: str | None = None) -> str:
         """
         Determines which specialized agent should handle the query.
 
         Returns one of:
           "document_qa" | "drug_info" | "nutrition" | "mental_health" | "general_health"
         """
+        # 0. Forced agent routing (bypasses LLM and keywords)
+        if forced_agent:
+            mapping = {
+                "nutrition": "nutrition",
+                "drug": "drug_info",
+                "drug_info": "drug_info",
+                "general": "general_health",
+                "general_health": "general_health",
+                "mental_health": "mental_health",
+                "document": "document_qa",
+                "document_qa": "document_qa",
+            }
+            mapped = mapping.get(forced_agent.lower().strip())
+            if mapped:
+                return mapped
+
         # 1. Fast-path intent overrides
         if intent in ("Greeting", "General Chat", "Emergency"):
             return self._intent_map[intent]
@@ -148,6 +164,8 @@ class SupervisorAgent:
 
         # 4. LLM-based routing for ambiguous queries
         try:
+            if self._chain is None:
+                return "document_qa"
             result = self._chain.invoke({"query": query, "intent": intent}).strip()
             result = result.lower().replace(".", "").replace('"', "").strip()
             valid = {"document_qa", "drug_info", "nutrition", "mental_health", "general_health"}

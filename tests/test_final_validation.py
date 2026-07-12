@@ -146,10 +146,7 @@ out = fmt.format("Test response", "document_qa",
                                         "final_count":3,"bm25_used":True,
                                         "search_time_ms":30},
                  avg_similarity=0.85, confidence="High")
-check("Formatter output has agent label",    "Document QA Agent" in out)
-check("Formatter output has tool label",     "Knowledge Retrieval" in out)
-check("Formatter output has Retrieval Metrics", "Retrieval Metrics" in out)
-check("Formatter output has processing time",   "1.00" in out)
+check("Formatter output is clean response body", out == "Test response")
 
 
 # ═══════════════════════════════════════════════════════════════

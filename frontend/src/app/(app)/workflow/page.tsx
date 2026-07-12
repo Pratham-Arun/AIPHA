@@ -1,7 +1,23 @@
+"use client"
+
+import { useAuth } from "@/contexts/AuthContext"
+import { useRouter } from "next/navigation"
+import { useEffect } from "react"
 import { WorkflowGraph } from "@/components/workflow/WorkflowGraph"
 import { AgentPanel, ToolPanel } from "@/components/workflow/Panels"
 
 export default function WorkflowPage() {
+  const { user, isLoading } = useAuth()
+  const router = useRouter()
+
+  useEffect(() => {
+    if (!isLoading && user?.role !== "admin") {
+      router.push("/dashboard")
+    }
+  }, [user, isLoading, router])
+
+  if (isLoading || user?.role !== "admin") return null
+
   return (
     <div className="container max-w-6xl py-8 md:py-12 px-4 md:px-8">
       <div className="flex flex-col gap-2 mb-8">

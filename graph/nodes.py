@@ -222,8 +222,9 @@ class WorkflowNodes:
         try:
             query  = state["query"]
             intent = state.get("intent", "General Chat")
+            forced_agent = state.get("forced_agent")
 
-            selected_agent  = self.supervisor.select_agent(query, intent)
+            selected_agent  = self.supervisor.select_agent(query, intent, forced_agent=forced_agent)
             needs_retrieval = self.supervisor.requires_retrieval(selected_agent)
 
             elapsed = time.time() - t0
@@ -512,6 +513,8 @@ class WorkflowNodes:
             tr_obj = state.get("tool_result_obj")
             if tr_obj:
                 metrics["tool"] = tr_obj.to_dict()
+            # Track agent type for usage analytics
+            metrics["agent_type"] = state.get("agent_type", "general_health")
             export_metrics(metrics)
 
             formatted = self.formatter.format(

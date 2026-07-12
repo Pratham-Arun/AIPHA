@@ -1260,5 +1260,219 @@
             "error_reason": "No tool required for agent: document_qa",
             "input_summary": ""
         }
+    },
+    {
+        "start_time": 1783322575.2170775,
+        "llm_time": 2.851,
+        "total_time": 2.862830638885498,
+        "retriever_ms": 0,
+        "llm_ms": 2851,
+        "total_ms": 2862,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: general_health",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783323666.8161566,
+        "retriever_time": 635,
+        "llm_time": 4.134,
+        "total_time": 7.438065528869629,
+        "retriever_ms": 635,
+        "llm_ms": 4134,
+        "total_ms": 7438,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783323879.0325196,
+        "llm_time": 2.184,
+        "total_time": 2.2041432857513428,
+        "retriever_ms": 0,
+        "llm_ms": 2184,
+        "total_ms": 2204,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: general_health",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783323901.7161963,
+        "llm_time": 2.867,
+        "total_time": 5.1416707038879395,
+        "retriever_ms": 108,
+        "llm_ms": 2867,
+        "total_ms": 5141,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "retriever_time": 108
+    },
+    {
+        "start_time": 1783323938.672651,
+        "llm_time": 2.726,
+        "total_time": 5.115593910217285,
+        "retriever_ms": 66,
+        "llm_ms": 2726,
+        "total_ms": 5115,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "retriever_time": 66
+    },
+    {
+        "start_time": 1783323964.4055448,
+        "llm_time": 10.968,
+        "total_time": 12.460872888565063,
+        "retriever_ms": 138,
+        "llm_ms": 10968,
+        "total_ms": 12460,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: drug_info",
+            "input_summary": ""
+        },
+        "retriever_time": 138
+    },
+    {
+        "start_time": 1783324020.6452267,
+        "llm_time": 2.972,
+        "total_time": 5.603906631469727,
+        "retriever_ms": 96,
+        "llm_ms": 2972,
+        "total_ms": 5603,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "retriever_time": 96
+    },
+    {
+        "start_time": 1783580358.8480937,
+        "llm_time": 1.484,
+        "total_time": 1.4924099445343018,
+        "retriever_ms": 0,
+        "llm_ms": 1484,
+        "total_ms": 1492,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: general_health",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783660849.275709,
+        "retriever_time": 465,
+        "llm_time": 4.539,
+        "total_time": 7.5419464111328125,
+        "retriever_ms": 465,
+        "llm_ms": 4539,
+        "total_ms": 7541,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: nutrition",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783660888.440202,
+        "retriever_time": 65,
+        "llm_time": 7.143,
+        "total_time": 8.866463422775269,
+        "retriever_ms": 65,
+        "llm_ms": 7143,
+        "total_ms": 8866,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: drug_info",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783660910.7806442,
+        "retriever_time": 91,
+        "llm_time": 3.783,
+        "total_time": 6.441387414932251,
+        "retriever_ms": 91,
+        "llm_ms": 3783,
+        "total_ms": 6441,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        }
+    },
+    {
+        "start_time": 1783668772.2297065,
+        "retriever_time": 726,
+        "llm_time": 8.236,
+        "total_time": 10.721230030059814,
+        "retriever_ms": 726,
+        "llm_ms": 8236,
+        "total_ms": 10721,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: nutrition",
+            "input_summary": ""
+        },
+        "agent_type": "nutrition"
     }
 ]

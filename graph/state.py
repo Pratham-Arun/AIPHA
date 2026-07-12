@@ -27,6 +27,7 @@ class HealthAssistantState(TypedDict):
     selected_agent: str
     agent_type: str
     needs_retrieval: bool
+    forced_agent: Optional[str]
 
     # ── Retrieval ─────────────────────────────────────────────────────────────
     retrieved_docs: List[Any]

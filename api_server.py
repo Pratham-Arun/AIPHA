@@ -1,9 +1,10 @@
 """
-AI-Powered Health Assistant – Phase 8
-FastAPI REST API Server
-═══════════════════════════════════════
-Exposes the existing LangGraph multi-agent workflow, document management,
+AI-Powered Health Assistant – Phase 9
+FastAPI REST API Server (with Authentication & RBAC)
+════════════════════════════════════════════════════
+Exposes the LangGraph multi-agent workflow, document management,
 system diagnostics, and medical calculators over HTTP REST.
+Phase 9 adds JWT authentication, RBAC, and persistent conversation history.
 
 Usage:
     uvicorn api_server:app --reload --port 8000
@@ -22,7 +23,7 @@ from importlib.metadata import PackageNotFoundError, version as pkg_version
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -36,6 +37,20 @@ from graph.workflow import HealthAssistantWorkflow
 from tools.system_status_tool import SystemStatusTool
 from tools.calculator_tool import MedicalCalculatorTool
 
+# ── Rule Engine ───────────────────────────────────────────────────────────────
+from rules import RuleEngine, RuleResult, RuleAction, file_rules
+from rules.constants import MEDICAL_DISCLAIMER
+from analytics import collector
+
+# ── Auth & RBAC ───────────────────────────────────────────────────────────────
+from auth.dependencies import get_current_user
+from auth.models import UserInDB
+from auth.service import ensure_denylist_indexes, ensure_user_indexes
+from conversations.service import ConversationService, ensure_conversation_indexes
+from routers.auth_router import router as auth_router
+from routers.user_router import router as user_router
+from routers.admin_router import router as admin_router
+
 # ── Global singletons (initialised at startup) ───────────────────────────────
 _llm: ChatGoogleGenerativeAI | None = None
 _memory: MemoryManager | None = None
@@ -44,6 +59,9 @@ _rag: RAGPipeline | None = None
 _workflow: HealthAssistantWorkflow | None = None
 _status_tool: SystemStatusTool | None = None
 _calculator: MedicalCalculatorTool | None = None
+
+# Rule Engine is stateless — initialise once at module load (lightweight, no I/O)
+_rule_engine: RuleEngine = RuleEngine()
 
 METRICS_FILE = Path(__file__).parent / "metrics.json"
 
@@ -87,41 +105,81 @@ async def lifespan(app: FastAPI):
 
         _startup_status = "loading_models"
 
-        # MongoDB
-        MongoConnection.validate_connection()
-        _component_state["mongodb"] = True
+        try:
+            MongoConnection.validate_connection()
+            _component_state["mongodb"] = True
+            # ── Auth indexes (Phase 9) ─────────────────────────────────────
+            _db = MongoConnection().get_database()
+            ensure_user_indexes(_db)
+            ensure_denylist_indexes(_db)
+            ensure_conversation_indexes(_db)
+            print("[OK] Auth & conversation indexes ensured")
+        except Exception as exc:
+            _startup_error = str(exc)
+            print(f"⚠️ MongoDB unavailable during startup: {exc}")
 
-        # Core components
-        _llm = ChatGoogleGenerativeAI(
-            model=config.LLM_MODEL,
-            temperature=config.LLM_TEMPERATURE,
-            google_api_key=config.GOOGLE_API_KEY,
-        )
-        _component_state["gemini"] = True
-        _memory = MemoryManager()
-        _doc_service = DocumentService()
-        _component_state["gridfs"] = True
+        try:
+            _llm = ChatGoogleGenerativeAI(
+                model=config.LLM_MODEL,
+                temperature=config.LLM_TEMPERATURE,
+                google_api_key=config.GOOGLE_API_KEY,
+            )
+            _component_state["gemini"] = True
+        except Exception as exc:
+            _startup_error = str(exc)
+            print(f"⚠️ Gemini client unavailable during startup: {exc}")
 
-        _startup_status = "loading_vectors"
-        _rag = RAGPipeline()
-        _rag.initialize()
-        _component_state["chromadb"] = True
+        try:
+            _memory = MemoryManager()
+            _doc_service = DocumentService()
+            _component_state["gridfs"] = True
+        except Exception as exc:
+            _startup_error = str(exc)
+            print(f"⚠️ GridFS/document service unavailable during startup: {exc}")
 
-        # Workflow
-        _workflow = HealthAssistantWorkflow(
-            llm=_llm, memory=_memory, rag=_rag, doc_service=_doc_service
-        )
-        _component_state["langgraph"] = True
+        if _llm and _doc_service:
+            try:
+                _startup_status = "loading_vectors"
+                _rag = RAGPipeline()
+                _rag.initialize()
+                _component_state["chromadb"] = True
+            except Exception as exc:
+                _startup_error = str(exc)
+                print(f"⚠️ Vector pipeline unavailable during startup: {exc}")
 
-        # Tools
-        _status_tool = SystemStatusTool(
-            rag=_rag, doc_service=_doc_service, workflow=_workflow, llm=_llm
-        )
-        _calculator = MedicalCalculatorTool()
+        if _llm and _memory and _rag:
+            try:
+                _workflow = HealthAssistantWorkflow(
+                    llm=_llm, memory=_memory, rag=_rag, doc_service=_doc_service
+                )
+                _component_state["langgraph"] = True
+            except Exception as exc:
+                _startup_error = str(exc)
+                print(f"⚠️ LangGraph workflow unavailable during startup: {exc}")
 
-        _startup_status = "ready"
+        if _workflow:
+            try:
+                _status_tool = SystemStatusTool(
+                    rag=_rag, doc_service=_doc_service, workflow=_workflow, llm=_llm
+                )
+                _calculator = MedicalCalculatorTool()
+            except Exception as exc:
+                _startup_error = str(exc)
+                print(f"⚠️ Tools unavailable during startup: {exc}")
+
+        if all([
+            _component_state.get("mongodb", False),
+            _component_state.get("chromadb", False),
+            _component_state.get("langgraph", False),
+        ]):
+            _startup_status = "ready"
+        elif _startup_error:
+            _startup_status = "degraded"
+        else:
+            _startup_status = "starting"
+
         _startup_completed_at = time.monotonic()
-        print("✅ API Server ready — all components initialised")
+        print("✅ API Server startup completed with current component availability")
         yield
 
         # Shutdown
@@ -139,8 +197,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="AIPHA – AI-Powered Health Assistant API",
-    description="Phase 8 REST API for the Multi-Agent Health Assistant",
-    version="8.0.0",
+    description="Phase 9 REST API — Multi-Agent Health Assistant with Authentication & RBAC",
+    version="9.0.0",
     lifespan=lifespan,
 )
 
@@ -158,12 +216,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ── Routers (Phase 9) ──────────────────────────────────────────────────────
+app.include_router(auth_router)
+app.include_router(user_router)
+app.include_router(admin_router)
+
 
 # ── Pydantic Models ──────────────────────────────────────────────────────────
 
 class ChatRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000)
     thread_id: str = Field(default="default")
+    conversation_id: Optional[str] = None  # Phase 9: link to persistent conversation
 
 
 class ChatSource(BaseModel):
@@ -189,6 +253,7 @@ class ChatResponse(BaseModel):
     hybrid_search_metrics: Dict[str, Any]
     calculator_output: str
     doc_analysis_output: str
+    conversation_id: Optional[str] = None  # Phase 9: returned so client can track
 
 
 class DocumentResponse(BaseModel):
@@ -212,6 +277,17 @@ class ComponentStatusResponse(BaseModel):
     is_healthy: bool
 
 
+class RuleEngineMetricsResponse(BaseModel):
+    enabled: bool
+    total_requests: int
+    bypass_rate: float
+    average_time_ms: float
+    matches: Dict[str, int]
+    blocked_uploads: Dict[str, int]
+    emergency_queries_count: int
+    disclaimer_count: int
+
+
 class SystemStatusResponse(BaseModel):
     components: List[ComponentStatusResponse]
     document_count: int
@@ -220,6 +296,7 @@ class SystemStatusResponse(BaseModel):
     tool_count: int
     overall_healthy: bool
     check_time_ms: int
+    rule_engine: Optional[RuleEngineMetricsResponse] = None
 
 
 class CalculatorRequest(BaseModel):
@@ -252,14 +329,27 @@ class WorkflowResponse(BaseModel):
     edges: List[WorkflowEdgeResponse]
 
 
+class AgentUsageStat(BaseModel):
+    count: int
+    percentage: float
+
+
+class PerformanceMetrics(BaseModel):
+    avg_rule_engine_ms: float = 0.0
+    avg_retrieval_ms: float = 0.0
+    avg_gemini_ms: float = 0.0
+    avg_total_ms: float = 0.0
+
+
 class AnalyticsResponse(BaseModel):
     total_queries: int
     avg_response_time: float
     avg_retrieval_time: float
-    agent_usage: Dict[str, int]
+    agent_usage: Dict[str, AgentUsageStat]
     tool_usage: Dict[str, int]
     cache_hits: int
     total_with_retrieval: int
+    performance: Optional[PerformanceMetrics] = None
 
 
 class BuildInfo(BaseModel):
@@ -421,13 +511,90 @@ async def version_info():
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
-    """Send a message to the multi-agent workflow and get the full response."""
+async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_current_user)):
+    """Send a message to the multi-agent workflow and get the full response.
+    Requires a valid JWT. Conversation is persisted to MongoDB.
+    """
     if not _workflow or not _memory:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
+    # ── Rule Engine pre-processing ────────────────────────────────────────────
+    rule_result: RuleResult = _rule_engine.evaluate(request.query)
+
+    if rule_result.action == RuleAction.BLOCK:
+        raise HTTPException(status_code=400, detail=rule_result.response)
+
+    if rule_result.action == RuleAction.RETURN_RESPONSE:
+        # Persist conversation then return immediately
+        response_text = rule_result.response
+        _memory.save_conversation(request.query, response_text)
+        active_conv_id = request.conversation_id
+        try:
+            db = MongoConnection().get_database()
+            conv_svc = ConversationService(db)
+            if not active_conv_id:
+                active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+            conv_svc.append_messages(active_conv_id, current_user.id, request.query, response_text)
+        except Exception as db_exc:
+            import traceback
+            print(f"❌ Failed to persist rule-engine conversation: {db_exc}\n{traceback.format_exc()}")
+            raise HTTPException(status_code=500, detail="Failed to persist the conversation.")
+        return ChatResponse(
+            response=response_text,
+            agent_type="rule_engine",
+            agent_label=f"⚡ Rule Engine ({rule_result.rule_name})",
+            intent=rule_result.rule_name,
+            tool_name="",
+            tool_label="None",
+            needs_retrieval=False,
+            confidence="High",
+            avg_similarity=0.0,
+            processing_time=0.0,
+            sources=[],
+            hybrid_search_metrics={},
+            calculator_output="",
+            doc_analysis_output="",
+            conversation_id=active_conv_id,
+        )
+
+    if rule_result.action == RuleAction.EXECUTE_TOOL:
+        if not _calculator:
+            raise HTTPException(status_code=503, detail="Calculator not initialised")
+        calc_output = rule_result.response
+        _memory.save_conversation(request.query, calc_output)
+        active_conv_id = request.conversation_id
+        try:
+            db = MongoConnection().get_database()
+            conv_svc = ConversationService(db)
+            if not active_conv_id:
+                active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+            conv_svc.append_messages(active_conv_id, current_user.id, request.query, calc_output)
+        except Exception as db_exc:
+            import traceback
+            print(f"❌ Failed to persist calculator conversation: {db_exc}\n{traceback.format_exc()}")
+            raise HTTPException(status_code=500, detail="Failed to persist the conversation.")
+        return ChatResponse(
+            response=calc_output,
+            agent_type="rule_engine",
+            agent_label="🧮 Rule Engine (Medical Calculator)",
+            intent="Calculator",
+            tool_name=rule_result.target_tool,
+            tool_label=TOOL_DISPLAY.get(rule_result.target_tool, "🧮 Medical Calculator"),
+            needs_retrieval=False,
+            confidence="High",
+            avg_similarity=0.0,
+            processing_time=0.0,
+            sources=[],
+            hybrid_search_metrics={},
+            calculator_output=calc_output,
+            doc_analysis_output="",
+            conversation_id=active_conv_id,
+        )
+
+    # CONTINUE (with optional disclaimer flag) or ROUTE_AGENT → run LangGraph
     try:
-        final_state = _workflow.invoke(request.query, thread_id=request.thread_id)
+        forced_agent = rule_result.target_agent if rule_result.action == RuleAction.ROUTE_AGENT else None
+        final_state = _workflow.invoke(request.query, thread_id=request.thread_id, forced_agent=forced_agent)
     except Exception as e:
         import traceback
         error_detail = f"Workflow error: {str(e)}\n\nTraceback:\n{traceback.format_exc()}"
@@ -463,9 +630,29 @@ async def chat(request: ChatRequest):
             confidence=_confidence_label(score),
         ))
 
-    # Save to memory
+    # Append medical disclaimer when the rule engine flagged a medicine query
     response_text = final_state.get("response", "")
+    if rule_result.append_disclaimer and response_text:
+        response_text = response_text + MEDICAL_DISCLAIMER
+
+    # Save to in-memory LangGraph memory (within-session context)
     _memory.save_conversation(request.query, response_text)
+
+    # ── Phase 9: Persist to MongoDB conversations ─────────────────────────
+    active_conv_id = request.conversation_id
+    try:
+        db = MongoConnection().get_database()
+        conv_svc = ConversationService(db)
+        if not active_conv_id:
+            active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+        conv_svc.append_messages(active_conv_id, current_user.id, request.query, response_text)
+    except Exception as db_exc:
+        import traceback
+        print(f"❌ Failed to persist conversation: {db_exc}\n{traceback.format_exc()}")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to persist the conversation. Your message was not saved.",
+        )
 
     agent_type = final_state.get("agent_type", "general_health")
     tool_name = final_state.get("tool_name", "")
@@ -485,6 +672,7 @@ async def chat(request: ChatRequest):
         hybrid_search_metrics=final_state.get("hybrid_search_metrics", {}),
         calculator_output=final_state.get("calculator_output", ""),
         doc_analysis_output=final_state.get("doc_analysis_output", ""),
+        conversation_id=active_conv_id,
     )
 
 
@@ -494,19 +682,43 @@ async def upload_document(
     title: str = Form(""),
     category: str = Form("General"),
     organization: str = Form("General"),
+    current_user: UserInDB = Depends(get_current_user),
 ):
-    """Upload a PDF document to the knowledge base."""
+    """Upload a PDF document to the knowledge base. Requires authentication.
+    Note: For admin-enforced upload with verified=True, use POST /api/admin/upload.
+    """
     if not _doc_service or not _rag:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported")
+    # ── Rule Engine: file validation ─────────────────────────────────────────
+    type_check = file_rules.check_file_type(file.filename or "")
+    if type_check.action == RuleAction.BLOCK:
+        try:
+            from analytics.logger import log_and_record_upload
+            log_and_record_upload(file.filename or "", 0, type_check)
+        except Exception as e:
+            print(f"⚠️ Failed to log upload check: {e}")
+        raise HTTPException(status_code=400, detail=type_check.response)
+
+    # Read content first so we can validate size before writing to disk
+    try:
+        content = await file.read()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"File read error: {str(e)}")
+
+    size_check = file_rules.check_file_size(len(content))
+    if size_check.action == RuleAction.BLOCK:
+        try:
+            from analytics.logger import log_and_record_upload
+            log_and_record_upload(file.filename or "", len(content), size_check)
+        except Exception as e:
+            print(f"⚠️ Failed to log upload check: {e}")
+        raise HTTPException(status_code=400, detail=size_check.response)
 
     # Save to temp file
     try:
         suffix = Path(file.filename).suffix
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            content = await file.read()
             tmp.write(content)
             tmp_path = tmp.name
     except Exception as e:
@@ -546,8 +758,8 @@ async def upload_document(
 
 
 @app.get("/api/documents", response_model=List[DocumentResponse])
-async def list_documents():
-    """List all documents in the knowledge base."""
+async def list_documents(current_user: UserInDB = Depends(get_current_user)):
+    """List all documents in the knowledge base. Requires authentication."""
     if not _doc_service:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
@@ -570,8 +782,8 @@ async def list_documents():
 
 
 @app.get("/api/documents/{doc_id}", response_model=DocumentResponse)
-async def get_document(doc_id: str):
-    """Get metadata for a specific document."""
+async def get_document(doc_id: str, current_user: UserInDB = Depends(get_current_user)):
+    """Get metadata for a specific document. Requires authentication."""
     if not _doc_service:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
@@ -594,8 +806,10 @@ async def get_document(doc_id: str):
 
 
 @app.delete("/api/documents/{doc_id}")
-async def delete_document(doc_id: str):
-    """Delete a document from the knowledge base."""
+async def delete_document(doc_id: str, current_user: UserInDB = Depends(get_current_user)):
+    """Delete a document from the knowledge base. Requires admin role."""
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail={"error": "forbidden", "message": "Admin role required."})
     if not _doc_service:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
@@ -607,8 +821,8 @@ async def delete_document(doc_id: str):
 
 
 @app.get("/api/status", response_model=SystemStatusResponse)
-async def system_status():
-    """Get system health diagnostics."""
+async def system_status(current_user: UserInDB = Depends(get_current_user)):
+    """Get system health diagnostics. Requires authentication."""
     if not _status_tool:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
@@ -624,6 +838,8 @@ async def system_status():
             is_healthy=comp.is_healthy,
         ))
 
+    rule_engine_data = collector.get_summary()
+
     return SystemStatusResponse(
         components=components,
         document_count=result.document_count,
@@ -632,12 +848,13 @@ async def system_status():
         tool_count=result.tool_count,
         overall_healthy=result.overall_healthy,
         check_time_ms=result.check_time_ms,
+        rule_engine=rule_engine_data,
     )
 
 
 @app.get("/api/workflow", response_model=WorkflowResponse)
-async def get_workflow():
-    """Get the LangGraph workflow topology for visualization."""
+async def get_workflow(current_user: UserInDB = Depends(get_current_user)):
+    """Get the LangGraph workflow topology for visualization. Requires authentication."""
     # Return the static structure (matches the graph built in builder.py)
     nodes = [
         WorkflowNodeResponse(id="input_node", label="Input Node"),
@@ -667,8 +884,8 @@ async def get_workflow():
 
 
 @app.get("/api/metrics")
-async def get_metrics():
-    """Get raw performance metrics."""
+async def get_metrics(current_user: UserInDB = Depends(get_current_user)):
+    """Get raw performance metrics. Requires authentication."""
     if not METRICS_FILE.exists():
         return []
 
@@ -681,8 +898,8 @@ async def get_metrics():
 
 
 @app.post("/api/calculator", response_model=CalculatorResponse)
-async def calculate(request: CalculatorRequest):
-    """Run a medical calculation."""
+async def calculate(request: CalculatorRequest, current_user: UserInDB = Depends(get_current_user)):
+    """Run a medical calculation. Requires authentication."""
     if not _calculator:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
@@ -721,8 +938,8 @@ async def calculate(request: CalculatorRequest):
 
 
 @app.get("/api/analytics", response_model=AnalyticsResponse)
-async def get_analytics():
-    """Get aggregated analytics from metrics data."""
+async def get_analytics(current_user: UserInDB = Depends(get_current_user)):
+    """Get aggregated analytics from metrics data. Requires authentication."""
     if not METRICS_FILE.exists():
         return AnalyticsResponse(
             total_queries=0,
@@ -749,6 +966,7 @@ async def get_analytics():
             tool_usage={},
             cache_hits=0,
             total_with_retrieval=0,
+            performance=PerformanceMetrics(),
         )
 
     total = len(metrics)
@@ -759,12 +977,17 @@ async def get_analytics():
     avg_retrieval = sum(retriever_times) / len(retriever_times) if retriever_times else 0.0
 
     # Agent usage from tool data
-    agent_usage: Dict[str, int] = {}
+    agent_usage_raw: Dict[str, int] = {}
     tool_usage: Dict[str, int] = {}
     cache_hits = 0
     total_with_retrieval = 0
 
     for m in metrics:
+        # Agent usage
+        agent = m.get("agent_type", "")
+        if agent:
+            agent_usage_raw[agent] = agent_usage_raw.get(agent, 0) + 1
+
         tool_data = m.get("tool", {})
         if isinstance(tool_data, dict):
             tool_name = tool_data.get("tool_name", "none")
@@ -774,14 +997,46 @@ async def get_analytics():
         if m.get("retriever_time", 0) > 0:
             total_with_retrieval += 1
 
+    # Compute percentages for agent usage
+    agent_usage: Dict[str, Any] = {}
+    for agent, count in agent_usage_raw.items():
+        pct = round((count / total) * 100, 1) if total > 0 else 0.0
+        agent_usage[agent] = {"count": count, "percentage": pct}
+
+    # ── Performance breakdown ───────────────────────────────────────────────
+    # Rule engine time from MongoDB
+    rule_avg_ms = 0.0
+    try:
+        rule_summary = collector.get_summary()
+        rule_avg_ms = float(rule_summary.get("average_time_ms", 0) or 0)
+    except Exception:
+        pass
+
+    # LangGraph/Gemini times from metrics.json
+    retrieval_ms = [m.get("retriever_ms", 0) for m in metrics if m.get("retriever_ms")]
+    gemini_ms = [m.get("llm_ms", 0) for m in metrics if m.get("llm_ms")]
+    total_ms = [m.get("total_ms", 0) for m in metrics if m.get("total_ms")]
+
+    avg_retrieval = sum(retrieval_ms) / len(retrieval_ms) if retrieval_ms else 0.0
+    avg_gemini = sum(gemini_ms) / len(gemini_ms) if gemini_ms else 0.0
+    avg_total = sum(total_ms) / len(total_ms) if total_ms else 0.0
+
+    performance = PerformanceMetrics(
+        avg_rule_engine_ms=round(rule_avg_ms, 2),
+        avg_retrieval_ms=round(avg_retrieval, 0),
+        avg_gemini_ms=round(avg_gemini, 0),
+        avg_total_ms=round(avg_total, 0),
+    )
+
     return AnalyticsResponse(
         total_queries=total,
         avg_response_time=round(avg_response, 2),
-        avg_retrieval_time=round(avg_retrieval, 2),
+        avg_retrieval_time=round(avg_retrieval / 1000, 2) if avg_retrieval else 0.0,
         agent_usage=agent_usage,
         tool_usage=tool_usage,
         cache_hits=cache_hits,
         total_with_retrieval=total_with_retrieval,
+        performance=performance,
     )
 
 

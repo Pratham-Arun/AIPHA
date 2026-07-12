@@ -152,7 +152,15 @@ const api: AxiosInstance = axios.create({
   },
 });
 
-// Attach a unique log ID to each request
+// ── In-process token store (written by apiClient module) ─────────────────
+// We read from the same variable that apiClient.ts manages so that all
+// outgoing axios requests automatically carry the current access token.
+let _currentToken: string | null = null;
+export function injectAxiosToken(token: string | null) {
+  _currentToken = token;
+}
+
+// Attach a unique log ID and Authorization header to each request
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const method = config.method?.toUpperCase() || "GET";
   const url = config.url || "";
@@ -161,6 +169,11 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   // Set endpoint-specific timeout if not already overridden
   if (!config.timeout) {
     config.timeout = getTimeoutForUrl(url);
+  }
+
+  // Attach Bearer token when available
+  if (_currentToken && !config.headers["Authorization"]) {
+    config.headers["Authorization"] = `Bearer ${_currentToken}`;
   }
 
   return config;

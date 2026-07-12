@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Keep Turbopack within the frontend workspace. Without this explicit root,
+  // Next can select a parent lockfile and attempt to traverse protected paths.
+  turbopack: {
+    root: process.cwd(),
+  },
   /**
    * Fallback rewrite: If the catch-all API route handler at
    * `src/app/api/[...path]/route.ts` doesn't handle a request,

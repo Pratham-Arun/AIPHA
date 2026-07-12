@@ -301,6 +301,33 @@ DATABASE_NAME=health_assistant
 APP_ENV=development
 ```
 
+### JWT Authentication (Phase 9)
+
+Authentication requires these additional variables in `.env`:
+
+```env
+# ── Required — must be at least 32 random characters ──
+JWT_SECRET_KEY=replace-this-with-a-long-random-secret-at-least-32-chars
+
+# ── Optional — defaults shown ──
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60
+JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
+JWT_ISSUER=aipha
+```
+
+> **Security note:** Generate a strong secret with:
+> ```bash
+> python -c "import secrets; print(secrets.token_hex(32))"
+> ```
+> The application will refuse to start if `JWT_SECRET_KEY` is missing or fewer than 32 characters.
+
+To seed the initial admin account set these before running `database/seed_admin.py`:
+
+```env
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=your-strong-admin-password
+```
+
 All other settings are in `config.py`:
 
 | Setting | Default | Description |

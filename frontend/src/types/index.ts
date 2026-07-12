@@ -62,6 +62,27 @@ export interface ComponentStatus {
   is_healthy: boolean;
 }
 
+export interface RuleEngineMetrics {
+  enabled: boolean;
+  total_requests: number;
+  bypass_rate: number;
+  average_time_ms: number;
+  matches: {
+    greeting: number;
+    calculator: number;
+    nutrition: number;
+    emergency: number;
+    validation: number;
+    disclaimer: number;
+  };
+  blocked_uploads: {
+    unsupported_files: number;
+    oversized_files: number;
+  };
+  emergency_queries_count: number;
+  disclaimer_count: number;
+}
+
 export interface SystemStatus {
   components: ComponentStatus[];
   document_count: number;
@@ -70,16 +91,30 @@ export interface SystemStatus {
   tool_count: number;
   overall_healthy: boolean;
   check_time_ms: number;
+  rule_engine?: RuleEngineMetrics;
+}
+
+export interface AgentUsageStat {
+  count: number;
+  percentage: number;
+}
+
+export interface PerformanceMetrics {
+  avg_rule_engine_ms: number;
+  avg_retrieval_ms: number;
+  avg_gemini_ms: number;
+  avg_total_ms: number;
 }
 
 export interface AnalyticsData {
   total_queries: number;
   avg_response_time: number;
   avg_retrieval_time: number;
-  agent_usage: Record<string, number>;
+  agent_usage: Record<string, AgentUsageStat>;
   tool_usage: Record<string, number>;
   cache_hits: number;
   total_with_retrieval: number;
+  performance?: PerformanceMetrics;
 }
 
 export interface CalculatorResult {

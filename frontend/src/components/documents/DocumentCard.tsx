@@ -6,7 +6,7 @@ import { Trash2, FileText, Calendar, Building2, Layers } from "lucide-react"
 
 interface DocumentCardProps {
   document: Document
-  onDelete: (id: string) => void
+  onDelete?: (id: string) => void
 }
 
 export function DocumentCard({ document: doc, onDelete }: DocumentCardProps) {
@@ -71,19 +71,21 @@ export function DocumentCard({ document: doc, onDelete }: DocumentCardProps) {
       </CardContent>
       
       <CardFooter className="pt-2 pb-4 flex justify-end">
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive w-full"
-          onClick={() => {
-            if (window.confirm(`Are you sure you want to delete "${doc.title}"? This cannot be undone.`)) {
-              onDelete(doc.id)
-            }
-          }}
-        >
-          <Trash2 className="h-4 w-4 mr-2" />
-          Delete Document
-        </Button>
+        {onDelete && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive w-full"
+            onClick={() => {
+              if (window.confirm(`Are you sure you want to delete "${doc.title}"? This cannot be undone.`)) {
+                onDelete(doc.id)
+              }
+            }}
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete Document
+          </Button>
+        )}
       </CardFooter>
     </Card>
   )

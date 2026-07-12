@@ -18,13 +18,14 @@ class HealthAssistantWorkflow:
             llm=llm, memory=memory, rag=rag, doc_service=doc_service
         )
 
-    def invoke(self, query: str, thread_id: str = "default") -> dict:
+    def invoke(self, query: str, thread_id: str = "default", forced_agent: str | None = None) -> dict:
         """
         Execute the multi-agent + tool-layer workflow for the given user query.
 
         Args:
-            query:     The user's input message.
-            thread_id: Conversation thread identifier for state persistence.
+            query:        The user's input message.
+            thread_id:    Conversation thread identifier for state persistence.
+            forced_agent: Explicit agent name to bypass supervisor LLM decision.
 
         Returns:
             Final state dictionary containing response, agent_type, tool_name,
@@ -38,6 +39,7 @@ class HealthAssistantWorkflow:
             "selected_agent":      "",
             "agent_type":          "",
             "needs_retrieval":     False,
+            "forced_agent":        forced_agent or "",
             "retrieved_docs":      [],
             "context":             "",
             "response":            "",
