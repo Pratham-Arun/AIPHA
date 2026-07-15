@@ -250,10 +250,17 @@ class WorkflowNodes:
     # ────────────────────────────────────────────────────────────────────────
     # 4. Memory Node
     # ────────────────────────────────────────────────────────────────────────
-    def memory_node(self, state: HealthAssistantState) -> Dict[str, Any]:
+    def memory_node(self, state: HealthAssistantState, config: Any = None) -> Dict[str, Any]:
         t0 = time.time()
         try:
-            history = self.memory.get_formatted_history()
+            user_id = None
+            conversation_id = None
+            if config and isinstance(config, dict) and "configurable" in config:
+                thread_id = config["configurable"].get("thread_id", "default")
+                if ":" in thread_id:
+                    user_id, conversation_id = thread_id.split(":", 1)
+
+            history = self.memory.get_formatted_history(user_id=user_id, conversation_id=conversation_id)
             if len(history) > 2000:
                 history = history[-2000:]
             log_node_execution("memory_node", time.time() - t0, "Success")

@@ -88,7 +88,7 @@ def require_server():
 
 def _unique_email() -> str:
     """Generate a unique email address per test so tests are isolated."""
-    return f"test_{uuid.uuid4().hex[:8]}@phase9.test"
+    return f"test_{uuid.uuid4().hex[:8]}@example.com"
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -121,15 +121,19 @@ def _login_with_session(email: str, password: str = "TestPass123!"):
 def admin_token() -> str:
     """
     Returns a valid admin access token.
-    Requires an admin account to exist in MongoDB.
-    Set ADMIN_EMAIL / ADMIN_PASSWORD env vars or pre-create via the DB.
+    Reads credentials from .env (ADMIN_EMAIL / ADMIN_PASSWORD).
+    Run database/seed_admin.py once to create the admin account.
     """
     import os
-    email = os.getenv("ADMIN_EMAIL", "admin@aipha.test")
-    password = os.getenv("ADMIN_PASSWORD", "AdminPass123!")
+    from pathlib import Path
+    from dotenv import load_dotenv
+    # Force-load .env so it overrides any stale system env vars
+    load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env", override=True)
+    email = os.getenv("ADMIN_EMAIL", "admin@aipha-health.com")
+    password = os.getenv("ADMIN_PASSWORD", "Admin@AIPHA2026")
     resp = requests.post(f"{API_BASE}/api/login", json={"email": email, "password": password})
     if resp.status_code != 200:
-        pytest.skip(f"Admin account not available ({resp.status_code}). Set ADMIN_EMAIL/ADMIN_PASSWORD.")
+        pytest.skip(f"Admin account not available ({resp.status_code}: {resp.text}). Run: python database/seed_admin.py")
     return resp.json()["access_token"]
 
 
@@ -252,7 +256,7 @@ class TestLogin:
 
     def test_unknown_email_returns_401(self):
         """✅ Unknown email → 401 (no user enumeration)."""
-        resp = _login("nonexistent_999@phase9.test", "AnyPass123!")
+        resp = _login("nonexistent_999@example.com", "AnyPass123!")
         assert resp.status_code == 401
         assert resp.json()["detail"]["error"] == "invalid_credentials"
 
@@ -441,12 +445,16 @@ class TestRouteProtection:
         "/api/history",
         "/api/admin/system",
         "/api/admin/analytics",
-        "/api/admin/reindex",
     ])
     def test_unauthenticated_returns_401(self, path):
-        """✅ No token → 401 for all protected routes."""
+        """✅ No token → 401 for all protected routes (GET)."""
         resp = requests.get(f"{API_BASE}{path}")
         assert resp.status_code == 401, f"{path} returned {resp.status_code}"
+
+    def test_unauthenticated_reindex_returns_401(self):
+        """✅ POST /api/admin/reindex without token → 401."""
+        resp = requests.post(f"{API_BASE}/api/admin/reindex")
+        assert resp.status_code == 401, f"/api/admin/reindex returned {resp.status_code}"
 
     def test_admin_upload_unauthenticated(self):
         """✅ POST /api/admin/upload without token → 401."""
