@@ -119,7 +119,7 @@ What makes AIPHA different from a basic medical chatbot:
 
 The diagram below illustrates the complete flow of authentication, role verification, rule evaluation, multi-agent orchestration, document retrieval, response generation, analytics collection, and persistent storage.
 
-![System Architecture](docs/system_architecture.png)
+![System Architecture](docs/Ultimate%20AIPHA%20System%20Workflow.png)
 
 ```
 User / Admin Opens Application
@@ -152,7 +152,7 @@ User / Admin Opens Application
 
 ## 🔐 Authentication & Authorization
 
-![Authentication Flow](docs/auth_flow.png)
+![Authentication Flow](docs/Authentication%20%26%20Role-Based%20Access%20Workflow.png)
 
 The authentication system uses **JWT (JSON Web Tokens)** with an HS256 algorithm to secure all API endpoints. Every request to a protected route must carry a valid access token in the `Authorization: Bearer <token>` header.
 
@@ -182,7 +182,7 @@ The authentication system uses **JWT (JSON Web Tokens)** with an HS256 algorithm
 
 ## 👤 User Workflow
 
-![User Sequence Diagram](docs/user_sequence.png)
+![User Sequence Diagram](docs/User%20Sequence%20Diagram.png)
 
 A typical user session follows this lifecycle:
 
@@ -202,7 +202,7 @@ A typical user session follows this lifecycle:
 
 ## 👨‍💼 Admin Workflow
 
-![Admin Sequence Diagram](docs/admin_sequence.png)
+![Admin Sequence Diagram](docs/Admin%20Sequence%20Diagram.png)
 
 The admin workflow manages the medical knowledge base and monitors system health:
 
@@ -221,7 +221,7 @@ The admin workflow manages the medical knowledge base and monitors system health
 
 ## ⚡ Rule-Based Decision Engine
 
-![Rule Engine Flow](docs/rule_engine.png)
+![Rule Engine Flow](docs/Rule-Based%20Decision%20Engine%20Workflow.png)
 
 The Rule Engine is the **first line of processing** for every incoming query. It evaluates queries deterministically before any LLM is invoked, making AIPHA faster and safer for common scenarios.
 
@@ -247,7 +247,7 @@ The Rule Engine is the **first line of processing** for every incoming query. It
 
 ## 🤖 LangGraph Multi-Agent Workflow
 
-![LangGraph Multi-Agent Diagram](docs/langgraph_workflow.png)
+![LangGraph Multi-Agent Diagram](docs/LangGraph%20Multi-Agent%20Workflow.png)
 
 The LangGraph workflow is a stateful directed graph compiled from 10 nodes. Each node has a single responsibility and passes a shared `HealthAssistantState` TypedDict between nodes.
 
@@ -311,7 +311,7 @@ Forced Agent?
 
 ## 🧠 AI Query Processing & Forced Routing
 
-![AI Query Sequence Diagram](docs/ai_query_sequence.png)
+![AI Query Sequence Diagram](docs/AI%20Query%20Processing%20Sequence.png)
 
 **Forced Routing** is a key optimization that prevents unnecessary LLM calls for high-confidence intent matches.
 
@@ -349,7 +349,7 @@ This pattern eliminates one full Gemini API call per forced-routing match, reduc
 
 ## 📚 Document Upload & RAG Pipeline
 
-![RAG Pipeline Diagram](docs/rag_pipeline.png)
+![RAG Pipeline Diagram](docs/Document%20Upload%20%26%20RAG%20Pipeline.png)
 
 **Upload Flow (Admin):**
 
