@@ -7,7 +7,7 @@ Usage:
     python database/seed_admin.py
 
 Reads credentials from environment variables:
-    ADMIN_EMAIL          (default: admin@aipha.local)
+    ADMIN_EMAIL          (default: admin@aipha-health.com)
     ADMIN_PASSWORD       (required)
     ADMIN_DISPLAY_NAME   (default: Administrator)
 """
@@ -30,7 +30,7 @@ from auth.service import hash_password
 
 
 def seed_admin():
-    email = os.getenv("ADMIN_EMAIL", "admin@aipha.local").lower()
+    email = os.getenv("ADMIN_EMAIL", "admin@aipha-health.com").lower()
     password = os.getenv("ADMIN_PASSWORD", "")
     display_name = os.getenv("ADMIN_DISPLAY_NAME", "Administrator")
 
@@ -56,7 +56,7 @@ def seed_admin():
         "hashed_password": hash_password(password),
         "role": "admin",
         "is_active": True,
-        "preferences": {"theme": "teal", "mode": "light"},
+        "preferences": {"theme": "teal", "mode": "dark"},
         "created_at": now,
         "updated_at": now,
     })

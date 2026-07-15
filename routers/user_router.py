@@ -37,6 +37,23 @@ async def get_profile(current_user: UserInDB = Depends(get_current_user)):
     )
 
 
+# ── GET /api/settings ────────────────────────────────────────────────────────
+
+
+@router.get("/api/settings", response_model=UserPublic)
+async def get_settings(current_user: UserInDB = Depends(get_current_user)):
+    """Return the authenticated user's current settings/preferences."""
+    from auth.models import UserPreferences
+    return UserPublic(
+        id=current_user.id,
+        email=current_user.email,
+        display_name=current_user.display_name,
+        role=current_user.role,
+        created_at=current_user.created_at,
+        preferences=current_user.preferences,
+    )
+
+
 # ── PUT /api/settings ────────────────────────────────────────────────────────
 
 

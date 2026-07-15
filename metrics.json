@@ -1493,5 +1493,81 @@
             "input_summary": ""
         },
         "agent_type": "document_qa"
+    },
+    {
+        "start_time": 1784012322.7517989,
+        "retriever_time": 333,
+        "llm_time": 2.737,
+        "total_time": 5.487054347991943,
+        "retriever_ms": 333,
+        "llm_ms": 2737,
+        "total_ms": 5487,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "agent_type": "document_qa"
+    },
+    {
+        "start_time": 1784095307.2429783,
+        "retriever_time": 362,
+        "llm_time": 9.086,
+        "total_time": 11.138930082321167,
+        "retriever_ms": 362,
+        "llm_ms": 9086,
+        "total_ms": 11138,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: nutrition",
+            "input_summary": ""
+        },
+        "agent_type": "nutrition"
+    },
+    {
+        "start_time": 1784095330.8072977,
+        "retriever_time": 77,
+        "llm_time": 2.966,
+        "total_time": 5.6796042919158936,
+        "retriever_ms": 77,
+        "llm_ms": 2966,
+        "total_ms": 5679,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "agent_type": "document_qa"
+    },
+    {
+        "start_time": 1784095347.51314,
+        "retriever_time": 88,
+        "llm_time": 13.976,
+        "total_time": 15.2284255027771,
+        "retriever_ms": 88,
+        "llm_ms": 13976,
+        "total_ms": 15228,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: drug_info",
+            "input_summary": ""
+        },
+        "agent_type": "drug_info"
     }
 ]
