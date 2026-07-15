@@ -156,3 +156,32 @@ class VectorStore:
             k=top_k,
             filter=filter_dict,
         )
+
+    def get_all_documents(self) -> list:
+        """
+        Fetch every document in the collection as a list of LangChain Document objects.
+
+        Used by the BM25 backend to build a full-corpus keyword index so that
+        BM25 can surface chunks that vector search missed.
+
+        Returns:
+            List of Document objects (empty list if the store is not initialised
+            or the collection is empty).
+        """
+        if self._chroma is None:
+            return []
+
+        try:
+            from langchain_core.documents import Document as LCDocument
+
+            raw = self._chroma.get(include=["metadatas", "documents"])
+            texts     = raw.get("documents") or []
+            metadatas = raw.get("metadatas") or []
+
+            docs = []
+            for text, meta in zip(texts, metadatas):
+                if text:
+                    docs.append(LCDocument(page_content=text, metadata=meta or {}))
+            return docs
+        except Exception:
+            return []

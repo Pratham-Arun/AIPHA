@@ -32,7 +32,7 @@ class ConversationService:
 
     # ── Create ────────────────────────────────────────────────────────────────
 
-    def create_conversation(self, user_id: str, first_message: str) -> str:
+    def create_conversation(self, user_id: str, first_message: str, conversation_id: Optional[str] = None) -> str:
         """
         Create a new conversation document.
         Title is set to the first 60 characters of the first user message.
@@ -40,7 +40,7 @@ class ConversationService:
         """
         now = _utcnow()
         title = first_message[:60] if len(first_message) > 60 else first_message
-        conv_id = str(uuid.uuid4())
+        conv_id = conversation_id or str(uuid.uuid4())
         self._col.insert_one({
             "conversation_id": conv_id,
             "user_id": user_id,

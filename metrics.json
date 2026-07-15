@@ -1474,5 +1474,24 @@
             "input_summary": ""
         },
         "agent_type": "nutrition"
+    },
+    {
+        "start_time": 1784008923.1767635,
+        "retriever_time": 201,
+        "llm_time": 2.266,
+        "total_time": 11.681834936141968,
+        "retriever_ms": 201,
+        "llm_ms": 2266,
+        "total_ms": 11681,
+        "tool": {
+            "tool_name": "none",
+            "status": "skipped",
+            "execution_time_ms": 0,
+            "confidence": "N/A",
+            "output_length": 0,
+            "error_reason": "No tool required for agent: document_qa",
+            "input_summary": ""
+        },
+        "agent_type": "document_qa"
     }
 ]

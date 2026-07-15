@@ -159,9 +159,10 @@ class KnowledgeRetrievalTool:
         self.top_k     = config.RETRIEVER_TOP_K
         self.threshold = config.RETRIEVER_DISTANCE_THRESHOLD
 
-        # BM25 corpus — built lazily on first search
+        # BM25 corpus — built lazily on first search from the FULL ChromaDB corpus
         self._bm25_index: Optional[BM25Okapi] = None
-        self._bm25_corpus: List[Tuple[Any, float]] = []  # (Document, vector_score)
+        self._bm25_docs: List[Any] = []   # list of Document objects (full corpus)
+        self._corpus_size: int = 0        # tracks corpus size to detect stale index
         self._corpus_built: bool = False
 
     # ── Public API ────────────────────────────────────────────────────────────
@@ -195,10 +196,8 @@ class KnowledgeRetrievalTool:
 
         # ── 2. BM25 Search ──────────────────────────────────────────────────
         bm25_results, bm25_used = [], False
-        if _BM25_AVAILABLE and vector_results:
-            bm25_results, bm25_used = self._bm25_search(
-                query, vector_results, effective_k
-            )
+        if _BM25_AVAILABLE:
+            bm25_results, bm25_used = self._bm25_search(query, effective_k)
 
         # ── 3. Merge + Deduplicate + RRF Rank ───────────────────────────────
         merged, duplicates = self._merge(vector_results, bm25_results, effective_k)
@@ -226,7 +225,8 @@ class KnowledgeRetrievalTool:
         Call this after new documents are indexed.
         """
         self._bm25_index  = None
-        self._bm25_corpus = []
+        self._bm25_docs   = []
+        self._corpus_size = 0
         self._corpus_built = False
 
     # ── Private: Vector Search ────────────────────────────────────────────────
@@ -252,69 +252,76 @@ class KnowledgeRetrievalTool:
 
     # ── Private: BM25 Search ─────────────────────────────────────────────────
 
-    def _build_bm25_index(self, corpus: List[Tuple[Any, float]]) -> None:
+    def _build_bm25_index(self) -> None:
         """
-        Build a BM25Okapi index from a list of (Document, score) pairs.
-        Tokenises each document's page_content into lowercase words.
+        Build a BM25Okapi index from the FULL ChromaDB corpus.
+
+        Fetches every stored document via VectorStore.get_all_documents() so
+        that BM25 can surface chunks that vector similarity search missed —
+        e.g. exact abbreviations, drug names, or organisation keywords where
+        cosine distance is a poor signal.
         """
-        tokenised = [
-            self._tokenise(doc.page_content)
-            for doc, _ in corpus
-        ]
+        all_docs = self.rag.vectorstore.get_all_documents()
+        if not all_docs:
+            return
+
+        tokenised = [self._tokenise(doc.page_content) for doc in all_docs]
         non_empty = [t for t in tokenised if t]
         if not non_empty:
             return
-        self._bm25_index  = BM25Okapi(tokenised)
-        self._bm25_corpus = corpus
+
+        self._bm25_index   = BM25Okapi(tokenised)
+        self._bm25_docs    = all_docs
+        self._corpus_size  = len(all_docs)
         self._corpus_built = True
 
     def _bm25_search(
         self,
         query: str,
-        vector_results: List[Tuple[Any, float]],
         top_k: int,
     ) -> Tuple[List[Tuple[Any, float]], bool]:
         """
-        Re-rank and supplement the vector results using BM25 scores.
+        Score the FULL corpus with BM25 and return the top-K results as
+        (Document, pseudo_distance) pairs.
 
-        Strategy:
-          - Uses the vector result set as the BM25 corpus (efficient — no full-
-            collection scan). This gives BM25 a chance to re-rank within the
-            top-K semantic results based on keyword overlap.
-          - Returns the top-K re-ranked results.
+        The BM25 score is converted to a pseudo-distance (lower = better,
+        matching ChromaDB's convention) so it can be merged with vector
+        results via RRF.
 
         Returns:
             (ranked_results, bm25_was_used)
         """
-        if not _BM25_AVAILABLE or not vector_results:
+        if not _BM25_AVAILABLE:
             return [], False
 
         try:
-            # Rebuild index if corpus changed
-            if not self._corpus_built or len(self._bm25_corpus) != len(vector_results):
-                self._build_bm25_index(vector_results)
+            # Rebuild index if stale (new docs indexed, or first call)
+            current_size = self.rag.vectorstore.count()
+            if not self._corpus_built or self._corpus_size != current_size:
+                self._build_bm25_index()
 
-            if self._bm25_index is None:
+            if self._bm25_index is None or not self._bm25_docs:
                 return [], False
 
-            tokens  = self._tokenise(query)
-            scores  = self._bm25_index.get_scores(tokens)
+            tokens = self._tokenise(query)
+            scores = self._bm25_index.get_scores(tokens)
 
-            # Pair each document with its BM25 score
+            max_score = float(max(scores)) if len(scores) > 0 else 0.0
+            if max_score == 0.0:
+                # All BM25 scores are zero — query tokens matched nothing
+                return [], False
+
+            # Pair docs with scores, sort descending, take top-K
             ranked = sorted(
-                zip(self._bm25_corpus, scores),
+                zip(self._bm25_docs, scores),
                 key=lambda x: x[1],
                 reverse=True,
-            )
-            # Convert BM25 score to a pseudo-distance (lower = better, like ChromaDB)
-            # Normalise: max_score → 0.0 distance, 0 score → 1.5 distance
-            max_score = float(max(scores)) if len(scores) > 0 else 0.0  # P1: native float
+            )[:top_k]
+
+            # Convert BM25 score → pseudo-distance (lower = better)
             results = []
-            for (doc, _orig_score), bm25_score in ranked[:top_k]:
-                if max_score > 0:
-                    pseudo_dist = float(1.5 * (1.0 - bm25_score / max_score))  # P1
-                else:
-                    pseudo_dist = 1.5
+            for doc, bm25_score in ranked:
+                pseudo_dist = float(1.5 * (1.0 - bm25_score / max_score))
                 results.append((doc, pseudo_dist))
 
             return results, True
@@ -332,45 +339,52 @@ class KnowledgeRetrievalTool:
         """
         Merge two ranked lists using Reciprocal Rank Fusion (RRF), then dedup.
 
+        Uses a stable content-based key (title + page + first 200 chars) as the
+        document identity, so chunks that appear in both lists correctly have
+        their RRF scores accumulated rather than being double-counted.
+
         Returns:
             (merged_list, duplicates_removed_count)
         """
-        # Build RRF score map keyed by doc id (page_content hash as proxy)
-        rrf_scores: Dict[int, Tuple[Any, float, float]] = {}  # id → (doc, vector_score, rrf)
+        def _content_key(doc) -> str:
+            meta  = doc.metadata if hasattr(doc, "metadata") else {}
+            title = meta.get("title", "")
+            page  = str(meta.get("page", ""))
+            return f"{title}|{page}|{doc.page_content[:200]}"
+
+        # Build RRF score map keyed by content fingerprint
+        rrf_scores: Dict[str, Tuple[Any, float, float]] = {}  # key → (doc, score, rrf)
 
         for rank, (doc, score) in enumerate(vector_results, 1):
-            doc_id = id(doc)
-            rrf    = 1.0 / (_RRF_K + rank)
-            rrf_scores[doc_id] = (doc, score, rrf)
+            key = _content_key(doc)
+            rrf = 1.0 / (_RRF_K + rank)
+            rrf_scores[key] = (doc, score, rrf)
 
         for rank, (doc, score) in enumerate(bm25_results, 1):
-            doc_id = id(doc)
-            rrf    = 1.0 / (_RRF_K + rank)
-            if doc_id in rrf_scores:
-                existing = rrf_scores[doc_id]
-                rrf_scores[doc_id] = (existing[0], existing[1], existing[2] + rrf)
+            key = _content_key(doc)
+            rrf = 1.0 / (_RRF_K + rank)
+            if key in rrf_scores:
+                existing = rrf_scores[key]
+                rrf_scores[key] = (existing[0], existing[1], existing[2] + rrf)
             else:
-                rrf_scores[doc_id] = (doc, score, rrf)
+                rrf_scores[key] = (doc, score, rrf)
 
-        # Sort by RRF score descending
+        # Sort by RRF score descending, then apply threshold filter
         sorted_items = sorted(
             rrf_scores.values(), key=lambda x: x[2], reverse=True
         )[:top_k]
 
-        # Content-based deduplication — key on (title + page + first 200 chars of content)
+        # Final content-based deduplication pass (catches any remaining dupes)
         seen_content: set = set()
-        deduped  = []
+        deduped   = []
         dup_count = 0
         for doc, score, _ in sorted_items:
-            meta = doc.metadata if hasattr(doc, "metadata") else {}
-            title = meta.get("title", "")
-            page  = str(meta.get("page", ""))
-            content_key = f"{title}|{page}|{doc.page_content[:200]}"
-            if content_key in seen_content:
+            key = _content_key(doc)
+            if key in seen_content:
                 dup_count += 1
                 continue
-            seen_content.add(content_key)
-            deduped.append((doc, float(score)))   # P1: ensure native float
+            seen_content.add(key)
+            deduped.append((doc, float(score)))
 
         return deduped, dup_count
 

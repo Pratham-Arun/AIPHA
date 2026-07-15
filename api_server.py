@@ -43,7 +43,7 @@ from rules.constants import MEDICAL_DISCLAIMER
 from analytics import collector
 
 # ── Auth & RBAC ───────────────────────────────────────────────────────────────
-from auth.dependencies import get_current_user
+from auth.dependencies import get_current_user, require_admin
 from auth.models import UserInDB
 from auth.service import ensure_denylist_indexes, ensure_user_indexes
 from conversations.service import ConversationService, ensure_conversation_indexes
@@ -518,6 +518,36 @@ async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_curren
     if not _workflow or not _memory:
         raise HTTPException(status_code=503, detail="Backend not initialised")
 
+    # ── Phase 9: Validate/pre-generate conversation ID and check ownership ───
+    active_conv_id = request.conversation_id
+    is_new_conversation = False
+    db = MongoConnection().get_database()
+    conv_svc = ConversationService(db)
+
+    if active_conv_id:
+        doc = conv_svc.get_conversation(active_conv_id)
+        if not doc:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Conversation '{active_conv_id}' not found."
+            )
+        if doc["user_id"] != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have access to this conversation."
+            )
+        # Sync DB history to memory manager
+        if _memory.get_message_count(user_id=current_user.id, conversation_id=active_conv_id) == 0:
+            for m in doc.get("messages", []):
+                if m["role"] == "user":
+                    _memory.add_user_message(m["content"], user_id=current_user.id, conversation_id=active_conv_id)
+                elif m["role"] == "assistant":
+                    _memory.add_ai_message(m["content"], user_id=current_user.id, conversation_id=active_conv_id)
+    else:
+        import uuid
+        active_conv_id = str(uuid.uuid4())
+        is_new_conversation = True
+
     # ── Rule Engine pre-processing ────────────────────────────────────────────
     rule_result: RuleResult = _rule_engine.evaluate(request.query)
 
@@ -527,13 +557,10 @@ async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_curren
     if rule_result.action == RuleAction.RETURN_RESPONSE:
         # Persist conversation then return immediately
         response_text = rule_result.response
-        _memory.save_conversation(request.query, response_text)
-        active_conv_id = request.conversation_id
+        _memory.save_conversation(request.query, response_text, user_id=current_user.id, conversation_id=active_conv_id)
         try:
-            db = MongoConnection().get_database()
-            conv_svc = ConversationService(db)
-            if not active_conv_id:
-                active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+            if is_new_conversation:
+                conv_svc.create_conversation(current_user.id, request.query, conversation_id=active_conv_id)
             conv_svc.append_messages(active_conv_id, current_user.id, request.query, response_text)
         except Exception as db_exc:
             import traceback
@@ -561,13 +588,10 @@ async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_curren
         if not _calculator:
             raise HTTPException(status_code=503, detail="Calculator not initialised")
         calc_output = rule_result.response
-        _memory.save_conversation(request.query, calc_output)
-        active_conv_id = request.conversation_id
+        _memory.save_conversation(request.query, calc_output, user_id=current_user.id, conversation_id=active_conv_id)
         try:
-            db = MongoConnection().get_database()
-            conv_svc = ConversationService(db)
-            if not active_conv_id:
-                active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+            if is_new_conversation:
+                conv_svc.create_conversation(current_user.id, request.query, conversation_id=active_conv_id)
             conv_svc.append_messages(active_conv_id, current_user.id, request.query, calc_output)
         except Exception as db_exc:
             import traceback
@@ -594,7 +618,7 @@ async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_curren
     # CONTINUE (with optional disclaimer flag) or ROUTE_AGENT → run LangGraph
     try:
         forced_agent = rule_result.target_agent if rule_result.action == RuleAction.ROUTE_AGENT else None
-        final_state = _workflow.invoke(request.query, thread_id=request.thread_id, forced_agent=forced_agent)
+        final_state = _workflow.invoke(request.query, thread_id=f"{current_user.id}:{active_conv_id}", forced_agent=forced_agent)
     except Exception as e:
         import traceback
         error_detail = f"Workflow error: {str(e)}\n\nTraceback:\n{traceback.format_exc()}"
@@ -636,15 +660,12 @@ async def chat(request: ChatRequest, current_user: UserInDB = Depends(get_curren
         response_text = response_text + MEDICAL_DISCLAIMER
 
     # Save to in-memory LangGraph memory (within-session context)
-    _memory.save_conversation(request.query, response_text)
+    _memory.save_conversation(request.query, response_text, user_id=current_user.id, conversation_id=active_conv_id)
 
     # ── Phase 9: Persist to MongoDB conversations ─────────────────────────
-    active_conv_id = request.conversation_id
     try:
-        db = MongoConnection().get_database()
-        conv_svc = ConversationService(db)
-        if not active_conv_id:
-            active_conv_id = conv_svc.create_conversation(current_user.id, request.query)
+        if is_new_conversation:
+            conv_svc.create_conversation(current_user.id, request.query, conversation_id=active_conv_id)
         conv_svc.append_messages(active_conv_id, current_user.id, request.query, response_text)
     except Exception as db_exc:
         import traceback
@@ -682,7 +703,7 @@ async def upload_document(
     title: str = Form(""),
     category: str = Form("General"),
     organization: str = Form("General"),
-    current_user: UserInDB = Depends(get_current_user),
+    current_user: UserInDB = Depends(require_admin),
 ):
     """Upload a PDF document to the knowledge base. Requires authentication.
     Note: For admin-enforced upload with verified=True, use POST /api/admin/upload.
@@ -1041,7 +1062,7 @@ async def get_analytics(current_user: UserInDB = Depends(get_current_user)):
 
 
 @app.post("/api/clear-memory")
-async def clear_memory():
+async def clear_memory(current_user: UserInDB = Depends(require_admin)):
     """Clear conversation memory."""
     if not _memory:
         raise HTTPException(status_code=503, detail="Backend not initialised")
